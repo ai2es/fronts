@@ -1109,6 +1109,69 @@ class TestTrainConfigLossClassWeights:
         assert callbacks_cfg.early_stopping_patience == 12
 
 
+class TestDilationPoolingAblationConfigs:
+    """The three-way label-dilation vs loss-pooling ablation must change only those two knobs.
+
+    Any other difference (learning rate, variables, seed) would confound the comparison, and a shared run_name
+    would make the three runs overwrite each other's checkpoints and W&B runs.
+    """
+
+    VARIANTS: ClassVar[dict[str, tuple[int, float]]] = {
+        "configs/sooner_train_ablation_dil1_pool25.yaml": (1, 25.0),
+        "configs/sooner_train_ablation_dil1_pool0.yaml": (1, 0.0),
+        "configs/sooner_train_ablation_dil0_pool25.yaml": (0, 25.0),
+    }
+
+    @staticmethod
+    def _raw(path: str) -> dict:
+        import yaml
+
+        with open(path) as f:
+            return yaml.safe_load(f)
+
+    @pytest.mark.parametrize(("path", "dilation", "tolerance_km"), [(p, d, t) for p, (d, t) in VARIANTS.items()])
+    def test_variant_sets_its_dilation_and_tolerance(self, path: str, dilation: int, tolerance_km: float) -> None:
+        from fronts import utils
+        from fronts.data.datasets import DatasetConfig
+
+        yaml_data = utils.load_yaml(path)
+        data_cfg = utils.parse_config_section(yaml_data, DatasetConfig, "data_config")
+        assert data_cfg.front_dilation == dilation
+        assert yaml_data["train_config"]["loss_name"] == "neighborhood_brier_score"
+        assert yaml_data["train_config"]["nbs_tolerance_km"] == tolerance_km
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_variant_train_config_parses(self, path: str) -> None:
+        train_mod = pytest.importorskip("fronts.train")
+        from fronts import utils
+
+        train_cfg = utils.parse_config_section(utils.load_yaml(path), train_mod.TrainConfig, "train_config")
+        assert train_cfg.nbs_tolerance_km == self.VARIANTS[path][1]
+
+    def test_variants_differ_only_in_the_ablated_fields(self) -> None:
+        stripped = []
+        for path in self.VARIANTS:
+            raw = self._raw(path)
+            del raw["run_name"]
+            del raw["data_config"]["front_dilation"]
+            del raw["train_config"]["nbs_tolerance_km"]
+            stripped.append(raw)
+        assert all(s == stripped[0] for s in stripped[1:])
+
+    def test_run_names_are_unique(self) -> None:
+        names = [self._raw(path)["run_name"] for path in self.VARIANTS]
+        assert len(set(names)) == len(names)
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_variant_stops_early(self, path: str) -> None:
+        """LR-decay mode has no stop condition without early_stopping_patience.
+
+        Without it each run trains until the Slurm walltime kills it, and the eval steps in the same job never run.
+        """
+        callbacks = self._raw(path)["callbacks_config"]
+        assert callbacks["early_stopping_patience"] > callbacks["patience"]
+
+
 class TestEveryConfigAgreesOnTheClassCount:
     """Every shipped config must describe the same number of classes the label mapping produces.
 
