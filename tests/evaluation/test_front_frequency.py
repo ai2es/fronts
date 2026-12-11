@@ -1,0 +1,119 @@
+"""Tests for the front frequency climatology (the Justin et al. 2025 Fig. 6 style maps)."""
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.figure
+import numpy as np
+import pytest
+import xarray as xr
+
+from fronts.evaluation import front_frequency
+
+N_LAT = 40
+N_LON = 60
+
+
+def make_identifier(codes_by_time: dict[str, list[tuple[int, int, int]]]) -> xr.DataArray:
+    """Builds a raw identifier array with the given (code, lat_index, lon_index) points at each time."""
+    times = np.array(list(codes_by_time), dtype="datetime64[ns]")
+    lats = np.arange(50.0, 50.0 - N_LAT * 0.25, -0.25)
+    lons = np.arange(250.0, 250.0 + N_LON * 0.25, 0.25)
+    data = np.zeros((len(times), N_LAT, N_LON), dtype=np.int8)
+    for t, points in enumerate(codes_by_time.values()):
+        for code, i, j in points:
+            data[t, i, j] = code
+    return xr.DataArray(
+        data, dims=("time", "latitude", "longitude"), coords={"time": times, "latitude": lats, "longitude": lons}
+    )
+
+
+class TestPixelRadius:
+    def test_latitude_radius_is_uniform(self) -> None:
+        lat_px, _ = front_frequency.pixel_radius(np.array([0.0, 60.0]), resolution_deg=0.25, radius_km=100.0)
+        assert lat_px == 4  # 100 km / 27.8 km per 0.25 deg
+
+    def test_longitude_radius_grows_toward_the_pole(self) -> None:
+        _, lon_px = front_frequency.pixel_radius(np.array([0.0, 60.0]), resolution_deg=0.25, radius_km=100.0)
+        np.testing.assert_array_equal(lon_px, [4, 7])
+
+    def test_zero_radius_is_one_pixel(self) -> None:
+        lat_px, lon_px = front_frequency.pixel_radius(np.array([0.0, 60.0]), resolution_deg=0.25, radius_km=0.0)
+        assert lat_px == 0
+        np.testing.assert_array_equal(lon_px, [0, 0])
+
+
+class TestNeighborhoodPresence:
+    def test_one_pixel_grows_into_a_box(self) -> None:
+        mask = np.zeros((1, 11, 11), dtype=bool)
+        mask[0, 5, 5] = True
+        out = front_frequency.neighborhood_presence(mask, lat_px=1, lon_px=np.full(11, 2))
+        expected = np.zeros_like(mask)
+        expected[0, 4:7, 3:8] = True
+        np.testing.assert_array_equal(out, expected)
+
+    def test_times_stay_separate(self) -> None:
+        mask = np.zeros((2, 5, 5), dtype=bool)
+        mask[0, 2, 2] = True
+        out = front_frequency.neighborhood_presence(mask, lat_px=1, lon_px=np.full(5, 1))
+        assert out[0].sum() == 9
+        assert not out[1].any()
+
+
+class TestFrontFrequency:
+    def test_share_of_synoptic_analyses_with_a_front(self) -> None:
+        identifier = make_identifier(
+            {
+                "2019-01-01T00": [(1, 10, 10)],  # cold front
+                "2019-01-01T06": [(5, 10, 10)],  # forming cold front counts as a cold front
+                "2019-01-01T12": [],
+                "2019-01-01T18": [],
+                "2019-01-01T03": [(1, 10, 10)],  # non-synoptic hour: must be ignored
+            }
+        )
+        freq = front_frequency.front_frequency(identifier, ["CF", "WF"], radius_km=0.0)
+        assert freq.sel(front_type="CF").isel(latitude=10, longitude=10).item() == pytest.approx(0.5)
+        assert freq.sel(front_type="WF").max().item() == 0.0
+        assert freq.attrs["n_analyses"] == 4
+
+    def test_radius_spreads_each_front(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(2, 20, 30)]})
+        freq = front_frequency.front_frequency(identifier, ["WF"], radius_km=30.0)
+        assert freq.sel(front_type="WF").isel(latitude=21, longitude=31).item() == 1.0
+        assert freq.attrs["radius_km"] == 30.0
+
+    def test_dims_are_front_type_latitude_longitude(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": []})
+        freq = front_frequency.front_frequency(identifier, ["CF", "DL"], radius_km=0.0)
+        assert freq.dims == ("front_type", "latitude", "longitude")
+        assert list(freq.front_type.values) == ["CF", "DL"]
+
+
+class TestPlotFrontFrequency:
+    def test_one_map_per_front_type_plus_a_key(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10), (16, 20, 20)]})
+        freq = front_frequency.front_frequency(identifier, ["CF", "DL"], radius_km=50.0)
+        freq.attrs["period"] = "2019"
+        fig = front_frequency.plot_front_frequency(freq)
+        assert isinstance(fig, matplotlib.figure.Figure)
+        titles = [ax.get_title(loc="left") for ax in fig.axes]
+        assert "Cold front" in titles
+        assert "Dryline" in titles
+
+    def test_levels_cover_the_peak(self) -> None:
+        levels = front_frequency.frequency_levels(peak=0.4)
+        assert levels[0] == pytest.approx(0.005)
+        assert levels[-1] >= 0.4
+        assert np.all(np.diff(levels) > 0)
+
+    def test_key_names_the_data_source(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})
+        freq = front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0)
+        default_text = " ".join(
+            t.get_text() for ax in front_frequency.plot_front_frequency(freq).axes for t in ax.texts
+        )
+        assert "NOAA Unified Surface Analysis" in default_text
+        freq.attrs["source"] = "Simulated fronts"
+        text = " ".join(t.get_text() for ax in front_frequency.plot_front_frequency(freq).axes for t in ax.texts)
+        assert "Simulated fronts" in text
