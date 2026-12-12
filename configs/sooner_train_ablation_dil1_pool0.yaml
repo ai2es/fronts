@@ -1,9 +1,10 @@
-run_name: ablation_dil1_pool0
+run_name: ablation_regen_dil1_pool0
 
 # Label-dilation vs loss-pooling ablation, variant: front dilation 1, no pooling.
 # The three sooner_train_ablation_*.yaml configs are identical except run_name, data_config.front_dilation, and
 # train_config.nbs_tolerance_km (tests/test_train.py::TestDilationPoolingAblationConfigs enforces this). Otherwise
-# they copy sooner_train.yaml, plus wandb entity and early stopping.
+# they copy sooner_train.yaml, plus wandb entity, early stopping, and the regenerated labels
+# (branch fix/regenerate-fronts).
 # Submit all three with scripts/sooner_train_dilation_pooling_ablation.sbatch.
 
 train_config:
@@ -21,9 +22,9 @@ data_config:
     branch_name: "main"
     group_name: "era5"
   targets_icechunk_config:
-    store_path: "/ourdisk/hpc/ai2es/tman/restructured_front_data/icechunk"
+    store_path: "/ourdisk/hpc/ai2es/tman/regenerated_front_data/icechunk"
     branch_name: "main"
-    virtual_chunk_local_path: "/ourdisk/hpc/ai2es/tman/restructured_front_data/netcdf/"
+    virtual_chunk_local_path: "/ourdisk/hpc/ai2es/tman/regenerated_front_data/netcdf/"
   batch_size: 32
   test_years: [2019]
   val_years: [2018]

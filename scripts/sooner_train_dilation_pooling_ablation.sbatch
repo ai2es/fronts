@@ -20,8 +20,9 @@
 #   1: front_dilation 1, no pooling (nbs_tolerance_km 0 = pixelwise Brier)
 #   2: front_dilation 0 + 25 km pooling
 #
-# All three are scored against the same truth: configs/sooner_eval.yaml with eval_config.front_dilation 1. Compare
-# the variants with these eval stats, not with val_loss. Each val_loss uses that variant's own labels and pooling.
+# All three train on, and are scored against, the regenerated USAD labels (branch fix/regenerate-fronts). The truth is
+# configs/sooner_eval_regenerated.yaml with eval_config.front_dilation 1. Compare the variants with these eval stats,
+# not with val_loss. Each val_loss uses that variant's own labels and pooling.
 #
 # Submit from the repo root on sooner:  sbatch scripts/sooner_train_dilation_pooling_ablation.sbatch
 # Run one variant only:                 sbatch --array=1 scripts/sooner_train_dilation_pooling_ablation.sbatch
@@ -32,11 +33,17 @@ export LD_LIBRARY_PATH="${PIXI_ENV}/lib:${LD_LIBRARY_PATH}"
 VARIANTS=(dil1_pool25 dil1_pool0 dil0_pool25)
 VARIANT=${VARIANTS[$SLURM_ARRAY_TASK_ID]}
 TRAIN_CONFIG=configs/sooner_train_ablation_${VARIANT}.yaml
-RUN_NAME=ablation_${VARIANT}
+RUN_NAME=ablation_regen_${VARIANT}
 MODEL_PATH=/ourdisk/hpc/ai2es/tman/models/${RUN_NAME}/_best_loss.keras
 STATS_DIR=/ourdisk/hpc/ai2es/tman/models/stats/${RUN_NAME}/
 
 echo "Task ${SLURM_ARRAY_TASK_ID}: ${VARIANT} (${TRAIN_CONFIG})"
+
+LABELS=/ourdisk/hpc/ai2es/tman/regenerated_front_data/icechunk
+if [[ ! -d "$LABELS" ]]; then
+    echo "No regenerated labels at ${LABELS}. Run the fix/regenerate-fronts jobs first." >&2
+    exit 1
+fi
 
 # Early stopping should end training first. The timeout keeps 12 h of the walltime for eval if it does not.
 # Exit code 124 means the timeout fired. The best checkpoint is already on disk, so eval goes on.
@@ -54,7 +61,7 @@ fi
 # All USAD, then land only, then ocean only. Each writes stats_{spatial,aggregate,derived}[_mask].nc to STATS_DIR.
 for mask in "" land ocean; do
     pixi run -e schooner python src/fronts/evaluate.py \
-        --config_path configs/sooner_eval.yaml \
+        --config_path configs/sooner_eval_regenerated.yaml \
         --model_path "$MODEL_PATH" \
         --outdir "$STATS_DIR" \
         ${mask:+--mask "$mask"}

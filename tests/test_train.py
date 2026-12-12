@@ -1162,6 +1162,24 @@ class TestDilationPoolingAblationConfigs:
         names = [self._raw(path)["run_name"] for path in self.VARIANTS]
         assert len(set(names)) == len(names)
 
+    REGENERATED_STORE: ClassVar[str] = "/ourdisk/hpc/ai2es/tman/regenerated_front_data/icechunk"
+    REGENERATED_NETCDF: ClassVar[str] = "/ourdisk/hpc/ai2es/tman/regenerated_front_data/netcdf/"
+
+    @pytest.mark.parametrize("path", [*VARIANTS, "configs/sooner_eval_regenerated.yaml"])
+    def test_reads_the_regenerated_labels(self, path: str) -> None:
+        """The old restructured_front_data labels have almost no fronts at 0-10E (see fix/regenerate-fronts)."""
+        targets = self._raw(path)["data_config"]["targets_icechunk_config"]
+        assert targets["store_path"] == self.REGENERATED_STORE
+        assert targets["virtual_chunk_local_path"] == self.REGENERATED_NETCDF
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_run_name_marks_the_regenerated_labels(self, path: str) -> None:
+        """New names keep these runs apart from any trained on the broken labels, in W&B and on disk."""
+        assert self._raw(path)["run_name"].startswith("ablation_regen_")
+
+    def test_regenerated_eval_scores_against_dilation_1(self) -> None:
+        assert self._raw("configs/sooner_eval_regenerated.yaml")["eval_config"]["front_dilation"] == 1
+
     @pytest.mark.parametrize("path", list(VARIANTS))
     def test_variant_stops_early(self, path: str) -> None:
         """LR-decay mode has no stop condition without early_stopping_patience.
