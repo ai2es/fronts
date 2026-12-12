@@ -436,6 +436,15 @@ def main() -> None:
     """Entry point: convert new front XML files to netCDF and register them in the icechunk store."""
     parser = argparse.ArgumentParser(description="Convert front XML files to netCDF and update the icechunk store")
     parser.add_argument("--config", type=str, required=True, help="Path to YAML front conversion config")
+    parser.add_argument(
+        "--convert_only",
+        action="store_true",
+        help="Write netCDFs but skip the icechunk commit (for parallel per-year jobs; register them in one later run).",
+    )
+    parser.add_argument("--xml_indir", type=str, default=None, help="Override front_conversion_config.xml_indir.")
+    parser.add_argument(
+        "--year", type=int, default=None, help="Convert only this year (overrides date_start/date_end)."
+    )
     args = parser.parse_args()
 
     front_config = utils.open_config_yaml_as_dataclass(
@@ -444,6 +453,14 @@ def main() -> None:
     icechunk_config = utils.open_config_yaml_as_dataclass(
         args.config, utils.IcechunkStorageConfig, config_key="icechunk_storage_config"
     )
+    if args.xml_indir is not None:
+        front_config = dataclasses.replace(front_config, xml_indir=args.xml_indir)
+    if args.year is not None:
+        front_config = dataclasses.replace(
+            front_config,
+            date_start=datetime.datetime(args.year, 1, 1),
+            date_end=datetime.datetime(args.year, 12, 31, 23, 59),
+        )
     logger.info(f"Front conversion config loaded: {front_config}")
     logger.info(f"Icechunk storage config loaded: {icechunk_config}")
 
@@ -457,7 +474,7 @@ def main() -> None:
         )
 
     available = discover_xml_files(front_config.xml_indir, front_config.date_start, front_config.date_end)
-    existing_times = inspect_fronts_store_times(icechunk_config)
+    existing_times = None if args.convert_only else inspect_fronts_store_times(icechunk_config)
     existing_times_set = set(existing_times) if existing_times is not None else set()
     missing_times = sorted(t for t in available if t not in existing_times_set)
 
@@ -469,14 +486,22 @@ def main() -> None:
     os.makedirs(front_config.netcdf_outdir, exist_ok=True)
     netcdf_paths = []
     for valid_time in missing_times:
-        xml_path = available[valid_time]
-        logger.info(f"Converting {xml_path}...")
-        ds = convert_xml_to_dataset(xml_path, valid_time, front_config.coordinates, front_config.distance)
         netcdf_path = os.path.join(
             front_config.netcdf_outdir, f"FrontObjects_{valid_time.strftime('%Y%m%d%H%M')}_full.nc"
         )
-        ds.to_netcdf(netcdf_path, engine="netcdf4", mode="w")
         netcdf_paths.append(netcdf_path)
+        if os.path.exists(netcdf_path):
+            continue  # written by an earlier (e.g. --convert_only) run
+        xml_path = available[valid_time]
+        logger.info(f"Converting {xml_path}...")
+        ds = convert_xml_to_dataset(xml_path, valid_time, front_config.coordinates, front_config.distance)
+        # Write under a temporary name, then rename: a job killed mid-write leaves no partial file to reuse.
+        ds.to_netcdf(f"{netcdf_path}.partial", engine="netcdf4", mode="w")
+        os.replace(f"{netcdf_path}.partial", netcdf_path)
+
+    if args.convert_only:
+        logger.info(f"Wrote {len(netcdf_paths)} netCDF file(s); skipping the icechunk commit (--convert_only).")
+        return
 
     write_netcdfs_to_icechunk_store(icechunk_config, netcdf_paths, append=existing_times is not None)
     logger.info("Front XML to netCDF conversion and icechunk store update complete.")

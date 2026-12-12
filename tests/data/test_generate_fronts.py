@@ -443,3 +443,74 @@ def test_points_outside_the_domain_are_dropped(tmp_path: pathlib.Path) -> None:
 def test_points_just_west_of_the_domain_snap_to_its_first_column(tmp_path: pathlib.Path) -> None:
     pixels = front_pixels(write_front_xml(tmp_path / "edge.xml", [(129.95, 40.0), (130.05, 40.0)]))
     assert pixels == {(40.0, 130.0)}
+
+
+def write_config(tmp_path: pathlib.Path, xml_dir: pathlib.Path, netcdf_dir: pathlib.Path) -> pathlib.Path:
+    """Writes a conversion config for 2025 whose store and netCDF folder live in ``tmp_path``."""
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(f"""
+front_conversion_config:
+  xml_indir: "{xml_dir}"
+  netcdf_outdir: "{netcdf_dir}"
+  date_start: 2025-01-01T00:00:00
+  date_end: 2025-12-31T23:59:00
+  coordinates: [0.25, 80, 130, 369.75]
+  distance: 1.0
+
+icechunk_storage_config:
+  store_path: "{tmp_path / "store"}"
+  branch_name: "main"
+  virtual_chunk_local_path: "{netcdf_dir}/"
+""")
+    return config_path
+
+
+def test_main_convert_only_writes_netcdfs_without_touching_the_store(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parallel per-year Slurm tasks must not commit to one local icechunk store at the same time."""
+    xml_dir, netcdf_dir = tmp_path / "xml", tmp_path / "netcdf"
+    xml_dir.mkdir()
+    write_front_xml(xml_dir / "20250511_0345_00_MPC_final-anal_OPC_SFC_ANAL.xml", [(-100.0, 40.0), (-99.0, 40.0)])
+    config_path = write_config(tmp_path, xml_dir, netcdf_dir)
+    monkeypatch.setattr("sys.argv", ["generate_fronts.py", "--config", str(config_path), "--convert_only"])
+    generate_fronts.main()
+    assert (netcdf_dir / "FrontObjects_202505110000_full.nc").exists()
+    assert not (tmp_path / "store").exists()
+
+
+def test_main_registers_netcdfs_already_on_disk_without_reconverting(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    xml_dir, netcdf_dir = tmp_path / "xml", tmp_path / "netcdf"
+    xml_dir.mkdir()
+    write_front_xml(xml_dir / "20250511_0345_00_MPC_final-anal_OPC_SFC_ANAL.xml", [(-100.0, 40.0), (-99.0, 40.0)])
+    config_path = write_config(tmp_path, xml_dir, netcdf_dir)
+    monkeypatch.setattr("sys.argv", ["generate_fronts.py", "--config", str(config_path), "--convert_only"])
+    generate_fronts.main()
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError("an existing netCDF was converted again")
+
+    monkeypatch.setattr(generate_fronts, "convert_xml_to_dataset", fail)
+    monkeypatch.setattr("sys.argv", ["generate_fronts.py", "--config", str(config_path)])
+    generate_fronts.main()
+    storage_config = utils.IcechunkStorageConfig(
+        store_path=str(tmp_path / "store"), branch_name="main", virtual_chunk_local_path=f"{netcdf_dir}/"
+    )
+    times = generate_fronts.inspect_fronts_store_times(storage_config)
+    assert times is not None
+    assert list(times) == [pd.Timestamp("2025-05-11T00:00")]
+
+
+def test_main_year_and_xml_indir_override_the_config(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One config serves every Slurm array task; each task passes its own year and XML folder."""
+    archive_dir, netcdf_dir = tmp_path / "archive", tmp_path / "netcdf"
+    archive_dir.mkdir()
+    write_front_xml(archive_dir / "pres_pmsl_2019031512f000.xml", [(4.0, 50.0), (6.0, 50.0)])
+    write_front_xml(archive_dir / "pres_pmsl_2018031512f000.xml", [(4.0, 50.0), (6.0, 50.0)])
+    config_path = write_config(tmp_path, tmp_path / "unused", netcdf_dir)
+    argv = ["generate_fronts.py", "--config", str(config_path), "--convert_only"]
+    monkeypatch.setattr("sys.argv", [*argv, "--xml_indir", str(archive_dir), "--year", "2019"])
+    generate_fronts.main()
+    assert sorted(p.name for p in netcdf_dir.iterdir()) == ["FrontObjects_201903151200_full.nc"]
