@@ -102,20 +102,24 @@ class TestPlotFrontFrequency:
         assert "Cold front" in titles
         assert "Dryline" in titles
 
-    def test_counts_per_year_scale_the_share_by_analyses_in_a_year(self) -> None:
+    def test_total_counts_scale_the_share_by_the_number_of_analyses(self) -> None:
         identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)], "2019-01-01T06": []})
         freq = front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0)
-        counts = front_frequency.counts_per_year(freq)
-        assert counts.isel(latitude=10, longitude=10).item() == pytest.approx(0.5 * 4 * 365.25)
+        counts = front_frequency.total_counts(freq)
+        assert counts.isel(latitude=10, longitude=10).item() == pytest.approx(1.0)
         assert counts.attrs == freq.attrs
 
-    def test_scale_never_passes_the_most_analyses_a_year(self) -> None:
-        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})  # a front in every analysis
-        fig = front_frequency.plot_front_frequency(front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0))
-        bar = fig.axes[-1].child_axes[0]
-        ticks = [float(t.get_text()) for t in bar.get_xticklabels() if t.get_text()]
-        assert ticks == list(front_frequency.COUNT_LEVELS)
-        assert max(ticks) < 4 * 365.25
+    def test_count_levels_follow_the_number_of_analyses(self) -> None:
+        assert front_frequency.count_levels(21866) == [50, 100, 200, 500, 1000, 2000, 5000]
+        assert front_frequency.count_levels(1461) == [5, 10, 20, 50, 100, 200]
+
+    def test_scale_ticks_are_the_count_levels(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})
+        freq = front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0)
+        freq.attrs["n_analyses"] = 21866
+        bar = front_frequency.plot_front_frequency(freq).axes[-1].child_axes[0]
+        ticks = [float(t.get_text().replace(",", "")) for t in bar.get_xticklabels() if t.get_text()]
+        assert ticks == front_frequency.count_levels(21866)
 
     def test_map_cells_are_drawn_as_an_image(self) -> None:
         """Vector cells made a 37 MB PDF; rasterizing the mesh keeps the text and outlines as vectors."""
