@@ -4,6 +4,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import matplotlib.collections
 import matplotlib.figure
 import numpy as np
 import pytest
@@ -101,11 +102,28 @@ class TestPlotFrontFrequency:
         assert "Cold front" in titles
         assert "Dryline" in titles
 
-    def test_levels_cover_the_peak(self) -> None:
-        levels = front_frequency.frequency_levels(peak=0.4)
-        assert levels[0] == pytest.approx(0.005)
-        assert levels[-1] >= 0.4
-        assert np.all(np.diff(levels) > 0)
+    def test_counts_per_year_scale_the_share_by_analyses_in_a_year(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)], "2019-01-01T06": []})
+        freq = front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0)
+        counts = front_frequency.counts_per_year(freq)
+        assert counts.isel(latitude=10, longitude=10).item() == pytest.approx(0.5 * 4 * 365.25)
+        assert counts.attrs == freq.attrs
+
+    def test_scale_never_passes_the_most_analyses_a_year(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})  # a front in every analysis
+        fig = front_frequency.plot_front_frequency(front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0))
+        bar = fig.axes[-1].child_axes[0]
+        ticks = [float(t.get_text()) for t in bar.get_xticklabels() if t.get_text()]
+        assert ticks == list(front_frequency.COUNT_LEVELS)
+        assert max(ticks) < 4 * 365.25
+
+    def test_map_cells_are_drawn_as_an_image(self) -> None:
+        """Vector cells made a 37 MB PDF; rasterizing the mesh keeps the text and outlines as vectors."""
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})
+        fig = front_frequency.plot_front_frequency(front_frequency.front_frequency(identifier, ["CF"], radius_km=0.0))
+        meshes = [c for ax in fig.axes for c in ax.collections if isinstance(c, matplotlib.collections.QuadMesh)]
+        assert meshes
+        assert all(m.get_rasterized() for m in meshes)
 
     def test_key_names_the_data_source(self) -> None:
         identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})

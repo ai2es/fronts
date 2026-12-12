@@ -1,8 +1,9 @@
 """Front frequency maps: how often forecasters drew each front type, in the style of Justin et al. (2025) Fig. 6.
 
-The paper's figure shows raw counts of front pixels, each panel on its own color scale. This version shows the share
-of synoptic analyses (00, 06, 12, 18 UTC) with a front within ``radius_km`` of each grid point. All panels share one
-stepped scale, so front types can be compared directly. The neighborhood is the same box the evaluation code uses.
+The paper's figure shows raw counts of front pixels, each panel on its own color scale. This version shows how many
+synoptic analyses (00, 06, 12, 18 UTC) in an average year have a front within ``radius_km`` of each grid point. The
+most possible is 1,461 a year. All panels share one stepped scale, so front types can be compared directly. The
+neighborhood is the same box the evaluation code uses.
 
 Usage:
     python -m fronts.evaluation.front_frequency \
@@ -34,10 +35,12 @@ log = logging.getLogger(__name__)
 KM_PER_DEGREE = 111.2
 SYNOPTIC_HOURS = (0, 6, 12, 18)
 DEFAULT_FRONT_TYPES = ("CF", "WF", "SF", "OF", "DL", "TROF", "TT")
-LOWEST_LEVEL = 0.005
+ANALYSES_PER_YEAR = len(SYNOPTIC_HOURS) * 365.25
+COUNT_LEVELS = (5, 10, 20, 50, 100, 200, 500)  # analyses a year; the darkest step is open-ended
 
-# Sequential blue ramp, light to dark (steps 150 to 700 of the dataviz reference palette).
+# Sequential blue ramp, light to dark (steps 100 to 700 of the dataviz reference palette).
 BLUE_RAMP = (
+    "#cce3fd",
     "#b6d5f8",
     "#9dc8f7",
     "#84b9f3",
@@ -154,21 +157,20 @@ def front_frequency(identifier: xr.DataArray, front_types: list[str], radius_km:
     return freq.transpose("front_type", "latitude", "longitude")
 
 
-def frequency_levels(peak: float) -> np.ndarray:
-    """Returns color levels that double from 0.5 % until they reach ``peak``.
+def counts_per_year(freq: xr.DataArray) -> xr.DataArray:
+    """Converts the share of analyses to analyses in an average year (at most 1,461).
 
     Args:
-        peak: Largest frequency to show, as a fraction.
+        freq: Output of :func:`front_frequency`.
 
     Returns:
-        Increasing level edges, as fractions.
+        Analyses a year with a front nearby, with the same dims and attrs as ``freq``.
     """
-    n_steps = max(1, int(np.ceil(np.log2(max(peak, LOWEST_LEVEL * 2) / LOWEST_LEVEL))))
-    return LOWEST_LEVEL * 2.0 ** np.arange(n_steps + 1)
+    return (freq * ANALYSES_PER_YEAR).assign_attrs(freq.attrs)
 
 
 def plot_front_frequency(freq: xr.DataArray, ncols: int = 2) -> matplotlib.figure.Figure:
-    """Draws one frequency map per front type on a shared stepped scale, plus a key panel.
+    """Draws one map per front type of analyses a year with a front nearby, on a shared stepped scale, plus a key.
 
     Args:
         freq: Output of :func:`front_frequency`.
@@ -185,10 +187,11 @@ def plot_front_frequency(freq: xr.DataArray, ncols: int = 2) -> matplotlib.figur
     extent = [x.min(), x.max(), lats.min(), lats.max()]
     aspect = (extent[1] - extent[0]) / (extent[3] - extent[2])
 
-    levels = frequency_levels(float(freq.max()))
-    ramp_index = np.round(np.linspace(0, len(BLUE_RAMP) - 1, len(levels) - 1)).astype(int)
+    counts = counts_per_year(freq)
+    levels = list(COUNT_LEVELS)
+    ramp_index = np.round(np.linspace(0, len(BLUE_RAMP) - 1, len(levels))).astype(int)  # one color per step
     cmap = ListedColormap([BLUE_RAMP[i] for i in ramp_index])
-    norm = BoundaryNorm(levels, cmap.N)
+    norm = BoundaryNorm(levels, cmap.N, extend="max")
 
     n_panels = freq.sizes["front_type"] + 1
     nrows = int(np.ceil(n_panels / ncols))
@@ -201,7 +204,14 @@ def plot_front_frequency(freq: xr.DataArray, ncols: int = 2) -> matplotlib.figur
         scale = "50m" if detail else "110m"
         ax.add_feature(cfeature.LAND.with_scale(scale), facecolor=LAND_COLOR, edgecolor="none", zorder=0)  # pyrefly: ignore[missing-attribute]
         ax.pcolormesh(
-            x, lats, np.ma.masked_less(data.values, levels[0]), cmap=cmap, norm=norm, transform=proj, zorder=1
+            x,
+            lats,
+            np.ma.masked_less(data.values, levels[0]),
+            cmap=cmap,
+            norm=norm,
+            transform=proj,
+            zorder=1,
+            rasterized=True,
         )
         ax.add_feature(cfeature.COASTLINE.with_scale(scale), edgecolor=COAST_COLOR, linewidth=0.4, zorder=2)  # pyrefly: ignore[missing-attribute]
         if detail:
@@ -211,10 +221,10 @@ def plot_front_frequency(freq: xr.DataArray, ncols: int = 2) -> matplotlib.figur
 
     for k, front_type in enumerate(freq.front_type.values):
         ax = fig.add_subplot(grid[k // ncols, k % ncols], projection=proj)
-        data = freq.sel(front_type=front_type)
+        data = counts.sel(front_type=front_type)
         draw(ax, data, extent, detail=False)
         ax.set_title(constants.FRONT_NAMES[str(front_type)], loc="left", fontsize=8.5, color=TEXT_COLOR, pad=3)
-        ax.set_title(f"peak {float(data.max()):.0%}", loc="right", fontsize=7.5, color=MUTED_TEXT_COLOR, pad=3)
+        ax.set_title(f"peak {float(data.max()):,.0f} a year", loc="right", fontsize=7.5, color=MUTED_TEXT_COLOR, pad=3)
         zoom_x = (DRYLINE_ZOOM[0] - center, DRYLINE_ZOOM[1] - center)
         if front_type == "DL" and extent[0] < zoom_x[0] and zoom_x[1] < extent[1] and aspect > 2:
             zoom = [zoom_x[0], zoom_x[1], DRYLINE_ZOOM[2], DRYLINE_ZOOM[3]]
@@ -236,17 +246,20 @@ def plot_front_frequency(freq: xr.DataArray, ncols: int = 2) -> matplotlib.figur
     key = fig.add_subplot(grid[(n_panels - 1) // ncols, (n_panels - 1) % ncols])
     key.axis("off")
     bar = key.inset_axes((0.06, 0.62, 0.88, 0.12))
-    colorbar = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=bar, orientation="horizontal")
-    colorbar.set_ticks(levels.tolist())
-    colorbar.set_ticklabels([f"{100 * v:g}" for v in levels])
+    colorbar = fig.colorbar(
+        plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=bar, orientation="horizontal", extend="max", extendfrac=0.06
+    )
+    colorbar.set_ticks(levels)
+    colorbar.set_ticklabels([f"{v:g}" for v in levels])
     colorbar.ax.tick_params(labelsize=7, colors=TEXT_COLOR, length=2)
     bar.set_frame_on(False)
-    key.text(0.06, 0.86, "% of analyses with a front nearby", fontsize=8, color=TEXT_COLOR, transform=key.transAxes)
+    title = f"Analyses a year with a front within {freq.attrs['radius_km']:g} km"
+    key.text(0.06, 0.86, title, fontsize=8, color=TEXT_COLOR, transform=key.transAxes)
     note = (
-        f"Front drawn within {freq.attrs['radius_km']:g} km, at 00/06/12/18 UTC.\n"
+        f"4 analyses a day (00/06/12/18 UTC), so at most {ANALYSES_PER_YEAR:,.0f} a year.\n"
         f"{freq.attrs.get('source', 'NOAA Unified Surface Analysis')}, {freq.attrs['period']}, "
         f"{freq.attrs['n_analyses']:,} analyses.\n"
-        f"Blank: under {100 * levels[0]:g}%."
+        f"Blank: under {levels[0]} a year."
     )
     key.text(0.06, 0.36, note, fontsize=7, color=MUTED_TEXT_COLOR, va="top", linespacing=1.5, transform=key.transAxes)
     return fig
