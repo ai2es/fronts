@@ -117,3 +117,29 @@ class TestPlotFrontFrequency:
         freq.attrs["source"] = "Simulated fronts"
         text = " ".join(t.get_text() for ax in front_frequency.plot_front_frequency(freq).axes for t in ax.texts)
         assert "Simulated fronts" in text
+
+
+class TestDuplicatesAndYears:
+    def test_repeated_analyses_count_once(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)], "2019-01-01T06": []})
+        repeated = xr.concat([identifier, identifier.isel(time=[0])], dim="time")
+        freq = front_frequency.front_frequency(repeated, ["CF"], radius_km=0.0)
+        assert freq.attrs["n_analyses"] == 2
+        assert freq.isel(latitude=10, longitude=10).item() == pytest.approx(0.5)
+
+    def test_select_years_works_on_unsorted_times(self) -> None:
+        identifier = make_identifier(
+            {"2021-01-01T00": [], "2008-01-01T00": [], "2015-06-01T00": [], "2007-12-31T18": [], "2008-01-01T06": []}
+        )
+        unsorted = xr.concat([identifier, identifier.isel(time=[1])], dim="time")  # out of order and repeated
+        kept = front_frequency.select_years(unsorted, start=2008, end=2015)
+        assert sorted(kept.time.dt.year.values.tolist()) == [2008, 2008, 2008, 2015]
+
+    def test_wrap_crossing_longitudes_come_out_increasing(self) -> None:
+        identifier = make_identifier({"2019-01-01T00": [(1, 10, 10)]})
+        wrapped = identifier.assign_coords(longitude=(identifier.longitude.values + 105.0) % 360.0)  # 355 ... 9.75
+        freq = front_frequency.front_frequency(wrapped, ["CF"], radius_km=0.0)
+        lons = freq.longitude.values
+        assert np.all(np.diff(lons) > 0)
+        assert lons[0] == 355.0
+        assert lons[-1] == pytest.approx(369.75)

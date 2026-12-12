@@ -95,10 +95,28 @@ def neighborhood_presence(mask: np.ndarray, lat_px: int, lon_px: np.ndarray) -> 
     return out.astype(bool)
 
 
+def select_years(identifier: xr.DataArray, start: int, end: int) -> xr.DataArray:
+    """Keeps the timesteps from ``start`` through ``end``, even when the time index is out of order.
+
+    A date slice (``.sel(time=slice(...))``) fails on the targets store, because its time index is not sorted.
+
+    Args:
+        identifier: Array with a ``time`` coordinate.
+        start: First year (inclusive).
+        end: Last year (inclusive).
+
+    Returns:
+        The selected timesteps, in their original order.
+    """
+    years = identifier.time.dt.year.values
+    return identifier.isel(time=np.flatnonzero((years >= start) & (years <= end)))
+
+
 def front_frequency(identifier: xr.DataArray, front_types: list[str], radius_km: float) -> xr.DataArray:
     """Computes the share of synoptic analyses with each front type within ``radius_km``.
 
-    Forming and dissipating fronts count toward their parent type, as in training.
+    Forming and dissipating fronts count toward their parent type, as in training. A timestamp that appears more than
+    once counts once.
 
     Args:
         identifier: Raw front codes of shape (time, latitude, longitude). May be dask-backed.
@@ -109,6 +127,7 @@ def front_frequency(identifier: xr.DataArray, front_types: list[str], radius_km:
         Fractions in [0, 1] with dims (front_type, latitude, longitude). The attrs hold ``n_analyses``,
         ``radius_km`` and ``period``.
     """
+    identifier = utils.unwrap_longitude(utils.drop_duplicate_times(identifier))
     identifier = identifier.isel(time=np.isin(identifier.time.dt.hour, SYNOPTIC_HOURS))
     lats = identifier.latitude.values
     lat_px, lon_px = pixel_radius(lats, abs(float(lats[1] - lats[0])), radius_km)
@@ -267,7 +286,7 @@ def main() -> None:
             virtual_chunk_local_path=store.virtual_chunk_local_path,
         )["identifier"]
         identifier = utils.select_spatial_domain(identifier, utils.BoundingBox(*args.coordinates))
-        identifier = identifier.sel(time=slice(str(args.start), str(args.end)))
+        identifier = select_years(identifier, args.start, args.end)
         log.info("Computing frequency maps over %d timesteps …", identifier.sizes["time"])
         freq = front_frequency(identifier, args.front_types, args.radius_km).compute()
         if args.cache is not None:
