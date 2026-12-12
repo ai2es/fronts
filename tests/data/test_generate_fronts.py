@@ -384,3 +384,62 @@ icechunk_storage_config:
     generate_fronts.main()
     times_after_rerun = generate_fronts.inspect_fronts_store_times(storage_config)
     assert list(times_after_rerun) == [pd.Timestamp("2025-05-11T00:00")]
+
+
+# --- Regenerating the 2006-2024 labels (fix/regenerate-fronts) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("pres_pmsl_2019031512f000.xml", pd.Timestamp("2019-03-15T12:00")),
+        ("pres_pmsl_2006122021f000.xml", pd.Timestamp("2006-12-20T21:00")),
+    ],
+)
+def test_parse_xml_valid_time_reads_archive_filenames(filename: str, expected: pd.Timestamp) -> None:
+    """Andrew Justin's 2006-2022 archive names files pres_pmsl_YYYYMMDDHHf000.xml."""
+    assert generate_fronts.parse_xml_valid_time(filename) == expected
+
+
+def test_parse_xml_valid_time_skips_archive_forecasts() -> None:
+    """Only the analysis (f000) is a label; forecast charts must not become training targets."""
+    assert generate_fronts.parse_xml_valid_time("pres_pmsl_2019031512f006.xml") is None
+
+
+def write_front_xml(path: pathlib.Path, points: list[tuple[float, float]]) -> pathlib.Path:
+    """Writes one cold front through the given (lon, lat) points."""
+    body = "\n".join(f'    <Point Lon="{lon}" Lat="{lat}"/>' for lon, lat in points)
+    header = '<?xml version="1.0" encoding="utf-8"?>\n<Product>\n  <Line pgenType="COLD_FRONT">\n'
+    path.write_text(f"{header}{body}\n  </Line>\n</Product>\n")
+    return path
+
+
+def front_pixels(path: pathlib.Path) -> set[tuple[float, float]]:
+    """Converts one XML file and returns the (lat, lon) of every front pixel."""
+    ds = generate_fronts.convert_xml_to_dataset(str(path), pd.Timestamp("2019-01-01"), FULL_DOMAIN_BB, distance_km=1.0)
+    rows, cols = np.nonzero(ds["identifier"].values[0])
+    lats, lons = ds["latitude"].values, ds["longitude"].values
+    return {(round(float(lats[i]), 2), round(float(lons[j]), 2)) for i, j in zip(rows, cols, strict=True)}
+
+
+def test_front_east_of_the_prime_meridian_lands_east_of_it(tmp_path: pathlib.Path) -> None:
+    """The pre-2025 netCDFs lost almost every front at 0-10E. A front from 4E to 6E must fill 4E to 6E."""
+    pixels = front_pixels(write_front_xml(tmp_path / "east.xml", [(4.0, 50.0), (6.0, 50.0)]))
+    assert pixels == {(50.0, lon) for lon in np.arange(4.0, 6.01, 0.25)}
+
+
+def test_points_go_to_the_nearest_grid_cell(tmp_path: pathlib.Path) -> None:
+    """np.digitize put each point on the next grid line, shifting fronts about half a cell east and south."""
+    pixels = front_pixels(write_front_xml(tmp_path / "near.xml", [(-100.0, 40.2), (-99.0, 40.2)]))
+    assert pixels == {(40.25, lon) for lon in np.arange(260.0, 261.01, 0.25)}
+
+
+def test_points_outside_the_domain_are_dropped(tmp_path: pathlib.Path) -> None:
+    """np.digitize gave points north of 80N index 0, drawing them along the 80N row."""
+    assert front_pixels(write_front_xml(tmp_path / "north.xml", [(-100.0, 85.0), (-99.0, 85.0)])) == set()
+    assert front_pixels(write_front_xml(tmp_path / "west.xml", [(120.0, 40.0), (125.0, 40.0)])) == set()
+
+
+def test_points_just_west_of_the_domain_snap_to_its_first_column(tmp_path: pathlib.Path) -> None:
+    pixels = front_pixels(write_front_xml(tmp_path / "edge.xml", [(129.95, 40.0), (130.05, 40.0)]))
+    assert pixels == {(40.0, 130.0)}

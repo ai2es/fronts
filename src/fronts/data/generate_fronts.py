@@ -64,6 +64,8 @@ PGEN_TYPE_IDENTIFIERS = {
 _XML_FILENAME_PATTERN = re.compile(
     r"^(?P<date>\d{8})_(?P<issued_time>\d{4})_(?P<cycle_hour>\d{2})_MPC_final-anal_OPC_SFC_ANAL\.xml$"
 )
+# Andrew Justin's 2006-2022 archive: pres_pmsl_YYYYMMDDHHf000.xml, where f000 marks the analysis.
+_ARCHIVE_FILENAME_PATTERN = re.compile(r"^pres_pmsl_(?P<valid_time>\d{10})f000\.xml$")
 _XML_DECLARATION_PATTERN = re.compile(r"(?=<\?xml\b)")
 
 
@@ -150,8 +152,8 @@ def grid_coordinates(coordinates: utils.BoundingBox) -> tuple[np.ndarray, np.nda
         coordinate arrays (produced by ``utils.select_spatial_domain`` on the native grid, so
         they match the ERA5 store exactly, including any dateline-wrapping layout), plus
         ``longitude_unwrapped`` — the same coordinate made monotonically increasing via
-        ``utils.unwrap_longitude`` (index-aligned with ``longitude``), for use as
-        ``np.digitize`` bins.
+        ``utils.unwrap_longitude`` (index-aligned with ``longitude``), for placing points with
+        ``nearest_grid_index``.
     """
     cropped = utils.select_spatial_domain(_native_grid_template(), coordinates)
     unwrapped = utils.unwrap_longitude(cropped)
@@ -197,6 +199,9 @@ def parse_xml_valid_time(filename: str) -> pd.Timestamp | None:
     field is when the file was *issued*, not the analysis valid time, and is intentionally
     ignored here.
 
+    Files from the 2006-2022 archive (``pres_pmsl_2019031512f000.xml``) carry the valid time
+    directly. Only their ``f000`` analyses match; forecast charts (``f006`` and so on) return None.
+
     Args:
         filename: Basename of the XML file, e.g.
             ``"20251111_1545_12_MPC_final-anal_OPC_SFC_ANAL.xml"`` — issued at 15:45 UTC on
@@ -207,9 +212,12 @@ def parse_xml_valid_time(filename: str) -> pd.Timestamp | None:
         expected naming pattern.
     """
     match = _XML_FILENAME_PATTERN.match(filename)
-    if match is None:
-        return None
-    return pd.Timestamp(datetime.datetime.strptime(match["date"] + match["cycle_hour"], "%Y%m%d%H"))
+    if match is not None:
+        return pd.Timestamp(datetime.datetime.strptime(match["date"] + match["cycle_hour"], "%Y%m%d%H"))
+    match = _ARCHIVE_FILENAME_PATTERN.match(filename)
+    if match is not None:
+        return pd.Timestamp(datetime.datetime.strptime(match["valid_time"], "%Y%m%d%H"))
+    return None
 
 
 def discover_xml_files(
@@ -233,6 +241,24 @@ def discover_xml_files(
         if valid_time is not None and start <= valid_time <= end:
             files[valid_time] = os.path.join(xml_indir, name)
     return files
+
+
+def nearest_grid_index(values: np.ndarray, grid: np.ndarray) -> np.ndarray:
+    """Returns the index of the nearest point on a regular grid, or -1 for values beyond its ends.
+
+    Replaces ``np.digitize``, which returns the next grid edge rather than the nearest point. On
+    this grid that shifted every front about half a cell east and south, and it gave points past
+    the first edge index 0 (drawing fronts north of 80N along the 80N row).
+
+    Args:
+        values: Coordinates to place, in the same units and convention as ``grid``.
+        grid: Evenly spaced grid coordinates, increasing or decreasing.
+
+    Returns:
+        Integer indices into ``grid``; -1 where a value is more than half a cell past either end.
+    """
+    index = np.rint((values - grid[0]) / (grid[1] - grid[0])).astype(int)
+    return np.where((index >= 0) & (index < len(grid)), index, -1)
 
 
 def convert_xml_to_dataset(
@@ -281,12 +307,14 @@ def convert_xml_to_dataset(
         x_new, y_new = np.array(vertices.xy)
         lon_new, lat_new = _reverse_haversine(x_new, y_new)
 
-        lon_shifted = np.mod(lon_new - coordinates.lon_min, 360) + coordinates.lon_min
-        lat_idx = np.digitize(lat_new, latitude)
-        lon_idx = np.digitize(lon_shifted, longitude_unwrapped)
-        grid_idx = np.unique(np.stack([lat_idx, lon_idx], axis=-1), axis=0)
-        in_bounds = (grid_idx[:, 0] < len(latitude)) & (grid_idx[:, 1] < len(longitude))
-        grid_idx = grid_idx[in_bounds]
+        # Shift into [west edge, west edge + 360) so 0-10E maps to 360-370, past 359.75. The west
+        # edge sits half a cell west of lon_min, so points just west of lon_min still round onto it.
+        west_edge = coordinates.lon_min - abs(float(longitude_unwrapped[1] - longitude_unwrapped[0])) / 2
+        lon_shifted = np.mod(lon_new - west_edge, 360) + west_edge
+        grid_idx = np.stack(
+            [nearest_grid_index(lat_new, latitude), nearest_grid_index(lon_shifted, longitude_unwrapped)]
+        )
+        grid_idx = np.unique(grid_idx[:, (grid_idx >= 0).all(axis=0)].T, axis=0)
         identifier[grid_idx[:, 0], grid_idx[:, 1]] = PGEN_TYPE_IDENTIFIERS[front_type]
 
     return xr.Dataset(
