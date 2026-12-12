@@ -18,23 +18,22 @@
 # Submit from the repo root on sooner:  sbatch scripts/sooner_front_frequency.sbatch
 # Change the settings without editing:  sbatch --export=ALL,RADIUS_KM=50,START=2010 scripts/sooner_front_frequency.sbatch
 #
-# The first run computes the maps and saves them to CACHE. Later runs reuse CACHE and only redraw the figure.
-# Delete CACHE (or change RADIUS_KM, START, or END, which change its name) to recompute.
+# By default the maps cover every year in the targets store. Set START and/or END to limit the years.
+# The first run computes the maps and saves them to a zarr cache. Later runs with the same settings reuse the cache
+# and only redraw the figure. Delete the cache (or change RADIUS_KM, START, or END, which change its name) to recompute.
 
 set -eo pipefail
 export LD_LIBRARY_PATH="${PIXI_ENV}/lib:${LD_LIBRARY_PATH}"
 
-START=${START:-2008}
-END=${END:-2022}
 RADIUS_KM=${RADIUS_KM:-100}
 OUTDIR=${OUTDIR:-/ourdisk/hpc/ai2es/tman/figures/front_frequency}
-NAME=front_frequency_${START}_${END}_r${RADIUS_KM}km
+NAME=front_frequency_${START:-first}_${END:-last}_r${RADIUS_KM}km
 
 mkdir -p "$OUTDIR"
 pixi run -e schooner python -m fronts.evaluation.front_frequency \
     --config_path configs/sooner_train.yaml \
     --coordinates 0.25 80.0 130.0 369.75 \
-    --start "$START" --end "$END" \
+    ${START:+--start "$START"} ${END:+--end "$END"} \
     --radius_km "$RADIUS_KM" \
     --cache "${OUTDIR}/${NAME}.zarr" \
     --out "${OUTDIR}/${NAME}.png"

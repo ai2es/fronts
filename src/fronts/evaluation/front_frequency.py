@@ -8,7 +8,6 @@ Usage:
     python -m fronts.evaluation.front_frequency \
         --config_path configs/sooner_train.yaml \
         --coordinates 0.25 80.0 130.0 369.75 \
-        --start 2008 --end 2022 \
         --out /ourdisk/hpc/ai2es/tman/figures/front_frequency.png
 """
 
@@ -95,21 +94,26 @@ def neighborhood_presence(mask: np.ndarray, lat_px: int, lon_px: np.ndarray) -> 
     return out.astype(bool)
 
 
-def select_years(identifier: xr.DataArray, start: int, end: int) -> xr.DataArray:
+def select_years(identifier: xr.DataArray, start: int | None = None, end: int | None = None) -> xr.DataArray:
     """Keeps the timesteps from ``start`` through ``end``, even when the time index is out of order.
 
     A date slice (``.sel(time=slice(...))``) fails on the targets store, because its time index is not sorted.
 
     Args:
         identifier: Array with a ``time`` coordinate.
-        start: First year (inclusive).
-        end: Last year (inclusive).
+        start: First year (inclusive). None keeps everything from the start of the store.
+        end: Last year (inclusive). None keeps everything to the end of the store.
 
     Returns:
         The selected timesteps, in their original order.
     """
     years = identifier.time.dt.year.values
-    return identifier.isel(time=np.flatnonzero((years >= start) & (years <= end)))
+    keep = np.ones(years.shape, dtype=bool)
+    if start is not None:
+        keep &= years >= start
+    if end is not None:
+        keep &= years <= end
+    return identifier.isel(time=np.flatnonzero(keep))
 
 
 def front_frequency(identifier: xr.DataArray, front_types: list[str], radius_km: float) -> xr.DataArray:
@@ -288,8 +292,8 @@ def main() -> None:
         default=[0.25, 80.0, 130.0, 369.75],
         help="lat_min lat_max lon_min lon_max (default: USAD).",
     )
-    parser.add_argument("--start", type=int, default=2008, help="First year (inclusive).")
-    parser.add_argument("--end", type=int, default=2022, help="Last year (inclusive).")
+    parser.add_argument("--start", type=int, default=None, help="First year (inclusive). Default: start of the store.")
+    parser.add_argument("--end", type=int, default=None, help="Last year (inclusive). Default: end of the store.")
     parser.add_argument("--radius_km", type=float, default=100.0, help="Neighborhood radius in km.")
     parser.add_argument("--front_types", nargs="+", default=list(DEFAULT_FRONT_TYPES), help="Front types to map.")
     parser.add_argument("--out", type=str, required=True, help="Figure path (.png, .pdf, ...).")
@@ -310,6 +314,8 @@ def main() -> None:
             virtual_chunk_local_path=store.virtual_chunk_local_path,
         )["identifier"]
         identifier = utils.select_spatial_domain(identifier, utils.BoundingBox(*args.coordinates))
+        times = identifier.time.values
+        log.info("Targets store covers %s to %s (%d timesteps)", times.min(), times.max(), times.size)
         identifier = select_years(identifier, args.start, args.end)
         log.info("Computing frequency maps over %d timesteps …", identifier.sizes["time"])
         freq = front_frequency(identifier, args.front_types, args.radius_km).compute()

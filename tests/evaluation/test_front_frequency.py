@@ -165,3 +165,9 @@ class TestDuplicatesAndYears:
         assert np.all(np.diff(lons) > 0)
         assert lons[0] == 355.0
         assert lons[-1] == pytest.approx(369.75)
+
+    def test_select_years_without_bounds_keeps_everything(self) -> None:
+        identifier = make_identifier({"2025-12-31T18": [], "2007-01-01T00": [], "2015-06-01T00": []})
+        assert front_frequency.select_years(identifier).sizes["time"] == 3
+        assert sorted(front_frequency.select_years(identifier, start=2015).time.dt.year.values.tolist()) == [2015, 2025]
+        assert front_frequency.select_years(identifier, end=2014).time.dt.year.values.tolist() == [2007]
