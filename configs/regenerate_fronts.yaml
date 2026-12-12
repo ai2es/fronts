@@ -1,0 +1,21 @@
+# Rebuild every USAD front label from raw XML. The pre-2025 netCDFs in restructured_front_data/ have almost no
+# fronts at 0-10E, so this writes a NEW netCDF folder and a NEW icechunk store and leaves the old ones alone.
+# Jobs: scripts/sooner_regenerate_fronts.sbatch (one task per year, --convert_only), then
+# scripts/sooner_register_fronts.sbatch (one commit of every netCDF into the store).
+#
+# xml_indir holds Andrew Justin's 2006-2022 archive (pres_pmsl_YYYYMMDDHHf000.xml) and the 2025 MPC files side by
+# side; see the setup steps at the top of scripts/sooner_regenerate_fronts.sbatch.
+
+front_conversion_config:
+  xml_indir: "/ourdisk/hpc/ai2es/tman/front_xmls/"
+  netcdf_outdir: "/ourdisk/hpc/ai2es/tman/regenerated_front_data/netcdf/"
+  date_start: 2006-12-01T00:00:00
+  date_end: 2025-12-31T23:59:00
+  coordinates: [0.25, 80, 130, 369.75]  # [lat_min, lat_max, lon_min, lon_max], the USAD domain
+  distance: 1.0  # km, front-line vertex interpolation spacing
+
+icechunk_storage_config:
+  store_path: "/ourdisk/hpc/ai2es/tman/regenerated_front_data/icechunk"
+  branch_name: "main"
+  commit_message: "Regenerate USAD front labels from raw XML (fixes missing fronts at 0-10E)"
+  virtual_chunk_local_path: "/ourdisk/hpc/ai2es/tman/regenerated_front_data/netcdf/"

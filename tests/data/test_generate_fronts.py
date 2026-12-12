@@ -514,3 +514,23 @@ def test_main_year_and_xml_indir_override_the_config(tmp_path: pathlib.Path, mon
     monkeypatch.setattr("sys.argv", [*argv, "--xml_indir", str(archive_dir), "--year", "2019"])
     generate_fronts.main()
     assert sorted(p.name for p in netcdf_dir.iterdir()) == ["FrontObjects_201903151200_full.nc"]
+
+
+def test_regenerate_config_writes_new_paths_main_accepts() -> None:
+    """The regeneration must not touch the broken store, and main() requires the netCDF folder to match it."""
+    path = pathlib.Path(__file__).parents[2] / "configs" / "regenerate_fronts.yaml"
+    front_config = utils.open_config_yaml_as_dataclass(
+        str(path),
+        generate_fronts.FrontConversionConfig,
+        config_key="front_conversion_config",
+        type_hooks=utils.YAML_TYPE_HOOKS,
+    )
+    store_config = utils.open_config_yaml_as_dataclass(
+        str(path), utils.IcechunkStorageConfig, config_key="icechunk_storage_config"
+    )
+    assert store_config.virtual_chunk_local_path is not None
+    assert pathlib.Path(front_config.netcdf_outdir) == pathlib.Path(store_config.virtual_chunk_local_path)
+    assert "restructured_front_data" not in store_config.store_path + front_config.netcdf_outdir
+    assert front_config.date_start <= datetime.datetime(2006, 12, 20, 12)
+    assert front_config.date_end >= datetime.datetime(2025, 12, 31, 18)
+    assert front_config.coordinates == FULL_DOMAIN_BB
