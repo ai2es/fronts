@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 
 #SBATCH --job-name=regen_fronts
-#SBATCH --array=0-17
+#SBATCH --array=0-19
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
@@ -22,22 +22,22 @@
 #   git -C /home/tman/fronts worktree add /home/tman/fronts-regen origin/fix/regenerate-fronts
 #   cd /home/tman/fronts-regen && pixi install -e data
 #   mkdir -p /ourdisk/hpc/ai2es/tman/front_xmls
-#   srun -p ai2es --cpus-per-task=2 --mem=8G -t 2:00:00 \
-#       tar -xzf /ourdisk/hpc/ai2es/fronts/raw_front_data/xml_tars/front_xmls.tar.gz -C /ourdisk/hpc/ai2es/tman/front_xmls
-#   cp /ourdisk/hpc/ai2es/fronts/raw_front_data/xml_tars/2025/xml/*.xml /ourdisk/hpc/ai2es/tman/front_xmls/
+#   find /ourdisk/hpc/ai2es/fronts/raw_front_data/xmls -maxdepth 1 -name 'pres_pmsl_*f000.xml' \
+#       -exec ln -s -t /ourdisk/hpc/ai2es/tman/front_xmls {} +
+#   find /ourdisk/hpc/ai2es/fronts/raw_front_data/xml_tars/2025/xml -maxdepth 1 -name '*.xml' \
+#       -exec ln -s -t /ourdisk/hpc/ai2es/tman/front_xmls {} +
+# The links point at the shared archive (2006-12-20 to 2024-09-06, pres_pmsl_YYYYMMDDHHf000.xml) and the 2025 MPC
+# files, so nothing is copied. September to December 2024 has no XML, so those months stay empty.
 #
 # Submit both jobs, the second after every task of the first succeeds:
 #   cd /home/tman/fronts-regen
 #   A=$(sbatch --parsable scripts/sooner_regenerate_fronts.sbatch)
 #   sbatch --dependency=afterok:${A} scripts/sooner_register_fronts.sbatch
-#
-# 2023 and 2024 are not here: their raw XML has not been found yet. Add their years to YEARS (and widen --array)
-# once their files are in /ourdisk/hpc/ai2es/tman/front_xmls/.
 
 set -eo pipefail
 export LD_LIBRARY_PATH="${PIXI_ENV}/lib:${LD_LIBRARY_PATH}"
 
-YEARS=(2006 2007 2008 2009 2010 2011 2012 2013 2014 2015 2016 2017 2018 2019 2020 2021 2022 2025)
+YEARS=(2006 2007 2008 2009 2010 2011 2012 2013 2014 2015 2016 2017 2018 2019 2020 2021 2022 2023 2024 2025)
 YEAR=${YEARS[$SLURM_ARRAY_TASK_ID]}
 XML_DIR=/ourdisk/hpc/ai2es/tman/front_xmls
 

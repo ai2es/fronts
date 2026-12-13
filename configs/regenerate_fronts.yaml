@@ -3,8 +3,8 @@
 # Jobs: scripts/sooner_regenerate_fronts.sbatch (one task per year, --convert_only), then
 # scripts/sooner_register_fronts.sbatch (one commit of every netCDF into the store).
 #
-# xml_indir holds Andrew Justin's 2006-2022 archive (pres_pmsl_YYYYMMDDHHf000.xml) and the 2025 MPC files side by
-# side; see the setup steps at the top of scripts/sooner_regenerate_fronts.sbatch.
+# xml_indir holds links to the shared 2006-2024 archive (pres_pmsl_YYYYMMDDHHf000.xml) and the 2025 MPC files side
+# by side; see the setup steps at the top of scripts/sooner_regenerate_fronts.sbatch.
 
 front_conversion_config:
   xml_indir: "/ourdisk/hpc/ai2es/tman/front_xmls/"
