@@ -139,6 +139,16 @@ def test_iter_line_elements_handles_single_document(tmp_path):
     assert len(lines) == 1
 
 
+def test_iter_line_elements_reads_files_with_non_utf8_bytes(tmp_path: pathlib.Path) -> None:
+    # Observed in the 2014, 2017 and 2018 archive files: stray bytes such as 0xba and 0xfd that are not UTF-8.
+    xml = _single_front_document(-100.0, 40.0, -99.0, 40.0).encode()
+    path = tmp_path / "bad_bytes.xml"
+    path.write_bytes(xml.replace(b"</Products>", b"<!-- 10\xba W \xfd --></Products>"))
+    lines = generate_fronts._iter_line_elements(str(path))
+    assert len(lines) == 1
+    assert lines[0].get("pgenType") == "COLD_FRONT"
+
+
 def test_iter_line_elements_skips_incomplete_fragment(tmp_path):
     # Observed on a real file: a repeated header ending mid-element with no closing tags,
     # followed by one genuinely complete document.

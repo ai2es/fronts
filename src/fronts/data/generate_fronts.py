@@ -85,6 +85,10 @@ def _iter_line_elements(xml_path: str) -> list[Element]:
     skipped with a warning rather than treated as a fatal error, since the file's actual front
     data is expected to live in whichever chunk(s) do parse successfully.
 
+    A few archive files hold bytes that are not UTF-8 (seen in 2014, 2017 and 2018). Those bytes
+    become U+FFFD, so the file still parses. If one falls inside front data, that document fails
+    to parse and is skipped like a fragment.
+
     Args:
         xml_path: Path to a front XML file, possibly containing more than one document.
 
@@ -92,7 +96,7 @@ def _iter_line_elements(xml_path: str) -> list[Element]:
         All ``Line`` elements found across every successfully-parsed document in the file, in
         file order.
     """
-    with open(xml_path, encoding="utf-8") as f:
+    with open(xml_path, encoding="utf-8", errors="replace") as f:
         content = f.read()
     lines: list[Element] = []
     for raw_document in _XML_DECLARATION_PATTERN.split(content):
