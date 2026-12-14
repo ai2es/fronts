@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
+from fronts.plot import plot
 from fronts.plot.plot import _normalize_wrapping_longitudes, plot_test_prediction, probability_scale
 
 
@@ -98,3 +99,34 @@ def test_probability_scale_maps_through_the_calibration_table(tmp_path: Path) ->
     scaled, label = probability_scale(probs, calibration_path=str(table_path), neighborhood_km=100)
     np.testing.assert_allclose(scaled["CF"], 0.2 + 0.8 * probs["CF"], rtol=1e-6)
     assert label == "Probability (calibrated - 100 km)"
+
+
+def test_reliability_from_counts_matches_hand_computed_bins() -> None:
+    # Counts at thresholds 0.1, 0.5, 0.9: bin [0.1, 0.5) holds 4 hits and 24 misses, bin [0.5, 0.9) holds 6 and 6.
+    tp = np.array([10.0, 6.0, 0.0])
+    fp = np.array([30.0, 6.0, 0.0])
+    np.testing.assert_allclose(plot.reliability_from_counts(tp, fp), [4 / 28, 0.5])
+
+
+def test_reliability_from_counts_leaves_empty_bins_blank() -> None:
+    """A bin with no forecasts is NaN, not 0, so the line stops where the model never forecasts."""
+    tp = np.array([5.0, 5.0, 0.0])
+    fp = np.array([5.0, 5.0, 0.0])
+    result = plot.reliability_from_counts(tp, fp)
+    assert np.isnan(result[0])
+    assert result[1] == pytest.approx(0.5)
+
+
+def test_lite_diagram_has_a_reliability_panel() -> None:
+    thresholds = np.array([0.1, 0.5, 0.9], dtype=np.float32)
+    fig = plot.plot_performance_diagram_lite(
+        front_type="CF",
+        thresholds=thresholds,
+        tp=np.array([10.0, 6.0, 1.0]),
+        fp=np.array([30.0, 6.0, 1.0]),
+        tn=np.array([60.0, 84.0, 89.0]),
+        fn=np.array([0.0, 4.0, 9.0]),
+    )
+    titles = [ax.get_title() for ax in fig.axes]
+    plot.plt.close(fig)
+    assert any("Reliability" in t for t in titles)
