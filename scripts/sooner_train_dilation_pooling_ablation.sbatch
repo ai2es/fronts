@@ -5,7 +5,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=96
 #SBATCH --tasks-per-node=1
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:4
 #SBATCH --mail-user=mandelbaum.taylor@ou.edu
 #SBATCH --mail-type=ALL
 #SBATCH --mem=388G
@@ -23,6 +23,9 @@
 # All three train on, and are scored against, the regenerated USAD labels (branch fix/regenerate-fronts). The truth is
 # configs/sooner_eval_regenerated.yaml with eval_config.front_dilation 1. Compare the variants with these eval stats,
 # not with val_loss. Each val_loss uses that variant's own labels and pooling.
+#
+# Each task takes 4 GPUs, like the earlier sooner training runs. batch_size 32 is the global batch, and
+# MirroredStrategy gives each GPU 8. On 1 GPU, all 32 ran out of memory.
 #
 # Submit from the repo root on sooner:  sbatch scripts/sooner_train_dilation_pooling_ablation.sbatch
 # Run one variant only:                 sbatch --array=1 scripts/sooner_train_dilation_pooling_ablation.sbatch

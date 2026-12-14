@@ -1189,6 +1189,15 @@ class TestDilationPoolingAblationConfigs:
         callbacks = self._raw(path)["callbacks_config"]
         assert callbacks["early_stopping_patience"] > callbacks["patience"]
 
+    def test_sbatch_splits_the_batch_over_4_gpus(self) -> None:
+        """batch_size is the global batch, which MirroredStrategy splits across every visible GPU.
+
+        On 1 GPU, a batch of 32 ran out of memory (one 32x64x320x960 float32 activation alone is 2.5 GB).
+        """
+        with open("scripts/sooner_train_dilation_pooling_ablation.sbatch") as f:
+            assert "#SBATCH --gres=gpu:4\n" in f.read()
+        assert {self._raw(path)["data_config"]["batch_size"] for path in self.VARIANTS} == {32}
+
 
 class TestEveryConfigAgreesOnTheClassCount:
     """Every shipped config must describe the same number of classes the label mapping produces.
