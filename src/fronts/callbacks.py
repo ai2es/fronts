@@ -691,12 +691,14 @@ def accumulate_lite_stats(
 
 @dataclasses.dataclass
 class TestVisualizationCallback(tf.keras.callbacks.Callback):
-    """Logs an active-day prediction map and per-office-region performance diagrams to W&B.
+    """Logs an active-day prediction map, per-office-region performance diagrams, and peak probabilities to W&B.
 
     Runs every ``every_n_epochs`` epochs. The performance diagram is computed on a
     bounded random subsample of the test split (see ``select_test_subsample``) using
     ``accumulate_lite_stats`` — a coarse threshold grid with no neighborhood expansion,
-    cheap enough to run periodically during training.
+    cheap enough to run periodically during training. Each diagram has a reliability panel, and
+    ``test/max_probability/<front type>`` logs the highest probability forecast on the subsample, to show
+    whether forecasts climb toward 100% over training.
 
     Attributes:
         active_day_x: Single-timestep model input, shape (latitude, longitude, channel).
@@ -787,6 +789,8 @@ class TestVisualizationCallback(tf.keras.callbacks.Callback):
 
         pred_subsample = self._predict(self.subsample_x)[:, :, :, class_indices]
         truth_subsample = self.subsample_y[:, :, :, class_indices] > 0.5
+        for fi, ft in enumerate(self.front_types):
+            payload[f"test/max_probability/{ft}"] = float(pred_subsample[..., fi].max())
         lat_weights = np.cos(np.deg2rad(self.lats))[:, np.newaxis] * np.ones((1, len(self.lons)), dtype=np.float32)
 
         regions: dict[str, utils.BoundingBox | None] = {"whole_domain": None, **constants.OFFICE_REGIONS}
