@@ -1189,6 +1189,15 @@ class TestDilationPoolingAblationConfigs:
         callbacks = self._raw(path)["callbacks_config"]
         assert callbacks["early_stopping_patience"] > callbacks["patience"]
 
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_variant_logs_to_the_extreme_earth_entity(self, path: str) -> None:
+        """The benchmark run lives under extreme-earth/fronts, so the ablation must log there to compare against it."""
+        train_mod = pytest.importorskip("fronts.train")
+        from fronts import utils
+
+        wandb_cfg = utils.parse_config_section(utils.load_yaml(path), train_mod.WandBConfig, "wandb_config")
+        assert (wandb_cfg.entity, wandb_cfg.project_name) == ("extreme-earth", "fronts")
+
     def test_sbatch_splits_the_batch_over_4_gpus(self) -> None:
         """batch_size is the global batch, which MirroredStrategy splits across every visible GPU.
 
@@ -1927,3 +1936,36 @@ class TestBuildWandbConfig:
 
         assert isinstance(result["data_config"]["inputs_icechunk_config"], dict)
         assert result["data_config"]["inputs_icechunk_config"]["store_path"] == "unused"
+
+
+@pytest.mark.skipif(not _TF_AVAILABLE, reason="tensorflow not installed")
+class TestRunWandbInit:
+    def test_passes_the_entity_to_wandb_init(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Without an entity, W&B logs to the user's default account instead of the team project."""
+        import fronts.train as train_mod
+
+        calls: list[dict] = []
+
+        class StopAfterInitError(Exception):
+            pass
+
+        def fake_init(**kwargs: object) -> None:
+            calls.append(kwargs)
+            raise StopAfterInitError
+
+        monkeypatch.setattr(train_mod.wandb, "init", fake_init)
+        with pytest.raises(StopAfterInitError):
+            train_mod._run(
+                None,
+                None,
+                None,
+                epochs=1,
+                monitor="val_loss",
+                patience=1,
+                shuffle=False,
+                wandb_project="fronts",
+                wandb_entity="extreme-earth",
+                run_name="r",
+            )
+        assert calls[0]["entity"] == "extreme-earth"
+        assert calls[0]["project"] == "fronts"
