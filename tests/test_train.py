@@ -1205,6 +1205,13 @@ class TestDilationPoolingAblationConfigs:
     def test_regenerated_eval_defaults_to_the_benchmark(self) -> None:
         assert self._raw("configs/sooner_eval_regenerated.yaml")["run_name"] == self.BENCHMARK_RUN
 
+    def test_benchmark_eval_keeps_its_old_label_stats(self) -> None:
+        """Scoring the benchmark on the new labels must not overwrite its stats on the old labels."""
+        with open("scripts/sooner_eval_benchmark_regenerated.sbatch") as f:
+            script = f.read()
+        assert f"STATS_DIR=/ourdisk/hpc/ai2es/tman/models/stats/{self.BENCHMARK_RUN}_regen/\n" in script
+        assert '--outdir "$STATS_DIR"' in script
+
     def test_regenerated_eval_scores_against_dilation_1(self) -> None:
         assert self._raw("configs/sooner_eval_regenerated.yaml")["eval_config"]["front_dilation"] == 1
 
