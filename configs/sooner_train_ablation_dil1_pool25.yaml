@@ -1,10 +1,11 @@
-run_name: ablation_regen_dil1_pool25
+run_name: ablation_regen_nodew_dil1_pool25
 
 # Label-dilation vs loss-pooling ablation, variant: front dilation 1 + 25 km pooling (the current setup).
 # The three sooner_train_ablation_*.yaml configs are identical except run_name, data_config.front_dilation, and
 # train_config.nbs_tolerance_km (tests/test_train.py::TestDilationPoolingAblationConfigs enforces this). Otherwise
 # they copy sooner_train.yaml, plus wandb entity, early stopping, and the regenerated labels
-# (branch fix/regenerate-fronts).
+# (branch fix/regenerate-fronts). 2m dewpoint is dropped to match the benchmark run
+# nbs_square_dilation_trof_tt_no_inst_no_dewpoint, which trained on 7 inputs.
 # Submit all three with scripts/sooner_train_dilation_pooling_ablation.sbatch.
 
 train_config:
@@ -40,7 +41,6 @@ data_config:
       "specific_humidity",
       "10m_u_component_of_wind",
       "10m_v_component_of_wind",
-      "2m_dewpoint_temperature",
       "geopotential_at_surface"
     ]
   pressure_levels: [1000, 925, 850, 700, 500, 300]

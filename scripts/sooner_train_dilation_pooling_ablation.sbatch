@@ -36,7 +36,7 @@ export LD_LIBRARY_PATH="${PIXI_ENV}/lib:${LD_LIBRARY_PATH}"
 VARIANTS=(dil1_pool25 dil1_pool0 dil0_pool25)
 VARIANT=${VARIANTS[$SLURM_ARRAY_TASK_ID]}
 TRAIN_CONFIG=configs/sooner_train_ablation_${VARIANT}.yaml
-RUN_NAME=ablation_regen_${VARIANT}
+RUN_NAME=ablation_regen_nodew_${VARIANT}
 MODEL_PATH=/ourdisk/hpc/ai2es/tman/models/${RUN_NAME}/_best_loss.keras
 STATS_DIR=/ourdisk/hpc/ai2es/tman/models/stats/${RUN_NAME}/
 

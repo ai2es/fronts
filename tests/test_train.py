@@ -1177,6 +1177,34 @@ class TestDilationPoolingAblationConfigs:
         """New names keep these runs apart from any trained on the broken labels, in W&B and on disk."""
         assert self._raw(path)["run_name"].startswith("ablation_regen_")
 
+    BENCHMARK_RUN: ClassVar[str] = "nbs_square_dilation_trof_tt_no_inst_no_dewpoint"
+    # The benchmark's inputs, from its W&B config: no 2m dewpoint.
+    BENCHMARK_VARIABLES: ClassVar[list[str]] = [
+        "equivalent_potential_temperature",
+        "u_component_of_wind",
+        "v_component_of_wind",
+        "specific_humidity",
+        "10m_u_component_of_wind",
+        "10m_v_component_of_wind",
+        "geopotential_at_surface",
+    ]
+
+    @pytest.mark.parametrize("path", [*VARIANTS, "configs/sooner_eval_regenerated.yaml"])
+    def test_inputs_match_the_benchmark(self, path: str) -> None:
+        """The first ablation copied sooner_train.yaml, which still lists dewpoint, so it missed the benchmark."""
+        assert self._raw(path)["data_config"]["variables"] == self.BENCHMARK_VARIABLES
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_run_name_is_new_and_matches_the_sbatch(self, path: str) -> None:
+        """New names keep these runs apart from the dewpoint runs, and the sbatch must find their checkpoints."""
+        variant = path.removeprefix("configs/sooner_train_ablation_").removesuffix(".yaml")
+        assert self._raw(path)["run_name"] == f"ablation_regen_nodew_{variant}"
+        with open("scripts/sooner_train_dilation_pooling_ablation.sbatch") as f:
+            assert "RUN_NAME=ablation_regen_nodew_${VARIANT}\n" in f.read()
+
+    def test_regenerated_eval_defaults_to_the_benchmark(self) -> None:
+        assert self._raw("configs/sooner_eval_regenerated.yaml")["run_name"] == self.BENCHMARK_RUN
+
     def test_regenerated_eval_scores_against_dilation_1(self) -> None:
         assert self._raw("configs/sooner_eval_regenerated.yaml")["eval_config"]["front_dilation"] == 1
 

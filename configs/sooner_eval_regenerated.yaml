@@ -1,7 +1,8 @@
-# Same as sooner_eval.yaml, but scores against the regenerated USAD labels (branch fix/regenerate-fronts).
-# The old restructured_front_data labels have almost no fronts at 0-10E.
+# Same as sooner_eval.yaml, but scores against the regenerated USAD labels (branch fix/regenerate-fronts),
+# without 2m dewpoint. The old restructured_front_data labels have almost no fronts at 0-10E.
+# run_name is the benchmark (7 inputs). The ablation sbatch passes its own --model_path and --outdir.
 
-run_name: nbs_square_dilation_trof_tt_no_inst
+run_name: nbs_square_dilation_trof_tt_no_inst_no_dewpoint
 
 # Evaluation counterpart to sooner_train.yaml. data_config repeats that file's store paths,
 # variables, levels, normalization, and dilation verbatim so inputs are built exactly as the
@@ -34,7 +35,6 @@ data_config:
       "specific_humidity",
       "10m_u_component_of_wind",
       "10m_v_component_of_wind",
-      "2m_dewpoint_temperature",
       "geopotential_at_surface"
     ]
   pressure_levels: [1000, 925, 850, 700, 500, 300]
