@@ -173,7 +173,9 @@ export const LOGIN_HTML = `<!doctype html>
     <div class="credit">
       Built upon <strong>FrontFinder AI</strong> by Justin, McGovern &amp; Allen (2025, <em>AMS AIES</em>,
       <a href="https://doi.org/10.1175/AIES-D-24-0043.1" target="_blank" rel="noopener">DOI: 10.1175/AIES-D-24-0043.1</a>;
-      NSF AI2ES <a href="https://github.com/ai2es/fronts" target="_blank" rel="noopener">ai2es/fronts</a>), extended globally with 18-ch <code>model_8</code>, tropical <code>model_9_trop</code> (ITCZ, MT, TT), probability shading, and 14-day multi-domain automation.
+      earlier work: Justin et al., 2023, <a href="https://doi.org/10.1175/AIES-D-22-0052.1" target="_blank" rel="noopener">10.1175/AIES-D-22-0052.1</a>;
+      NSF AI2ES <a href="https://github.com/ai2es/fronts" target="_blank" rel="noopener">ai2es/fronts</a>),
+      extended globally with 18-ch <code>model_8</code>, tropical <code>model_9_trop</code> (ITCZ, MT, TT), and 14-day 11-domain GFS 0.25&deg; guidance.
     </div>
     <div class="foot">
       <span>Edge-Protected HTTPS</span>
@@ -267,40 +269,39 @@ export const PORTAL_HTML = `<!doctype html>
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      padding: 10px 18px;
+      padding: 6px 14px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
       position: sticky;
       top: 0;
       z-index: 30;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 8px; }
     .logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
       background: linear-gradient(135deg, #0284c7, #6366f1);
       color: #fff;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 13px;
       display: grid;
       place-items: center;
       flex-shrink: 0;
     }
-    .title-wrap h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
-    .title-wrap .sub { font-size: 11.5px; color: var(--muted); }
-    .top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .title-wrap h1 { margin: 0; font-size: 14.5px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+    .top-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     select, button {
       font-family: inherit;
-      font-size: 13px;
-      border-radius: 8px;
+      font-size: 12.5px;
+      border-radius: 7px;
       border: 1px solid var(--border);
       background: var(--panel-2);
       color: var(--text);
-      padding: 7px 11px;
+      padding: 5px 9px;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
     }
@@ -319,52 +320,64 @@ export const PORTAL_HTML = `<!doctype html>
       font-weight: 600;
     }
     .shell {
-      max-width: 1480px;
+      max-width: 1920px;
       width: 100%;
       margin: 0 auto;
-      padding: 14px 16px 26px;
+      padding: 6px 10px 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 8px;
       flex: 1;
     }
-    .domain-bar {
+    .domain-strip {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: thin;
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px 10px;
+      border-radius: 9px;
+      padding: 4px 6px;
+      -webkit-overflow-scrolling: touch;
     }
-    .domain-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .domain-strip::-webkit-scrollbar { height: 4px; }
+    .domain-strip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .domain-sep {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
     .domain-tab {
-      padding: 6px 12px;
-      border-radius: 8px;
-      font-size: 12.5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 12px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .domain-tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: 0.45; }
     .domain-tab.cached .dot { background: #22c55e; opacity: 1; }
     .view-toggle {
       display: inline-flex;
-      gap: 4px;
+      gap: 2px;
       background: var(--bg);
-      padding: 3px;
-      border-radius: 9px;
+      padding: 2px;
+      border-radius: 7px;
       border: 1px solid var(--border);
     }
-    .view-toggle button { border: none; background: transparent; padding: 5px 11px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .view-toggle button { border: none; background: transparent; padding: 4px 9px; font-size: 12px; font-weight: 600; color: var(--muted); }
     .view-toggle button.active { background: var(--accent-2); color: #fff; }
     .stage-card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 11px;
       overflow: hidden;
       box-shadow: var(--shadow);
       display: flex;
@@ -375,15 +388,15 @@ export const PORTAL_HTML = `<!doctype html>
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 8px 14px;
+      gap: 6px;
+      padding: 5px 12px;
       border-bottom: 1px solid var(--border);
       background: var(--panel-2);
     }
     .stage-wrap {
       position: relative;
       background: var(--stage-bg);
-      min-height: 440px;
+      min-height: 360px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -391,9 +404,10 @@ export const PORTAL_HTML = `<!doctype html>
     }
     .stage-img {
       max-width: 100%;
-      max-height: 72vh;
+      max-height: calc(100vh - 205px);
       width: auto;
       height: auto;
+      object-fit: contain;
       display: block;
       cursor: zoom-in;
       user-select: none;
@@ -531,10 +545,13 @@ export const PORTAL_HTML = `<!doctype html>
       border: 1px solid #334155;
     }
     @media (max-width: 720px) {
-      header { padding: 10px 12px; }
-      .shell { padding: 10px 10px 20px; }
-      .stage-wrap { min-height: 260px; }
-      .hud-stamp { font-size: 11.5px; }
+      header { padding: 6px 10px; gap: 6px; }
+      .title-wrap h1 { font-size: 13.5px; }
+      .shell { padding: 4px 6px 14px; gap: 6px; }
+      .stage-wrap { min-height: 240px; }
+      .stage-img { max-height: 70vh; }
+      .hud-stamp { font-size: 11px; gap: 6px; }
+      .controls-deck { padding: 8px 10px; gap: 7px; }
     }
   </style>
 </head>
@@ -543,25 +560,23 @@ export const PORTAL_HTML = `<!doctype html>
     <div class="brand">
       <div class="logo">FF</div>
       <div class="title-wrap">
-        <h1>FrontFinder AI — Global 14-Day Portal</h1>
-        <div class="sub">GFS 0.25&deg; &middot; model_8 + model_9_trop &middot; 9 Boundaries &amp; Probability Shading</div>
+        <h1>FrontFinder Global</h1>
       </div>
     </div>
     <div class="top-controls">
       <select id="cycleSelect" aria-label="GFS Cycle"></select>
-      <button id="themeBtn" type="button" title="Toggle Light/Dark theme">Light Mode</button>
+      <select id="domainSelect" aria-label="Map Domain"></select>
+      <div class="view-toggle" role="tablist">
+        <button id="modeScrubBtn" class="active" type="button">Scrubber</button>
+        <button id="modeGifBtn" type="button">GIF</button>
+      </div>
+      <button id="themeBtn" type="button" title="Toggle Light/Dark theme">Light</button>
       <button id="logoutBtn" type="button">Sign Out</button>
     </div>
   </header>
 
   <main class="shell">
-    <section class="domain-bar">
-      <div class="domain-tabs" id="domainTabs"></div>
-      <div class="view-toggle" role="tablist">
-        <button id="modeScrubBtn" class="active" type="button">Interactive Scrubber</button>
-        <button id="modeGifBtn" type="button">Animated GIF Loop</button>
-      </div>
-    </section>
+    <nav class="domain-strip" id="domainTabs" aria-label="Map Domains"></nav>
 
     <section class="stage-card">
       <div class="stage-header">
@@ -612,29 +627,31 @@ export const PORTAL_HTML = `<!doctype html>
 
     <section class="telemetry-bar">
       <div class="badges" id="boundaryBadges"></div>
-      <div class="meta-note" id="metaNote">Keys: &larr;/&rarr; step &middot; Space play/pause &middot; 1-7 domain &middot; Click map to zoom</div>
+      <div class="meta-note" id="metaNote">Keys: &larr;/&rarr; step &middot; Space play/pause &middot; 1-9, 0, - domain &middot; Click map to zoom</div>
     </section>
 
     <footer class="attribution-card" id="researchCredit">
       <div class="attr-head">
         <h2>Research Attribution &amp; Operational Extensions</h2>
         <div class="attr-links">
-          <a href="https://doi.org/10.1175/AIES-D-24-0043.1" target="_blank" rel="noopener">AMS AIES Paper (DOI)</a>
-          <a href="https://github.com/ai2es/fronts" target="_blank" rel="noopener">Original NSF AI2ES Repo</a>
-          <a href="https://github.com/dave8506/frontfinder-global" target="_blank" rel="noopener">FrontFinder Global Repo &amp; Docs</a>
+          <a href="https://doi.org/10.1175/AIES-D-24-0043.1" target="_blank" rel="noopener">Justin et al. (2025) DOI</a>
+          <a href="https://doi.org/10.1175/AIES-D-22-0052.1" target="_blank" rel="noopener">Justin et al. (2023) DOI</a>
+          <a href="https://github.com/ai2es/fronts" target="_blank" rel="noopener">NSF AI2ES Repo</a>
+          <a href="https://github.com/dave8506/fronts" target="_blank" rel="noopener">FrontFinder Global Repo &amp; Docs</a>
         </div>
       </div>
       <div>
-        <strong>Foundational Research:</strong> Based on <em>FrontFinder AI</em> by <strong>Andrew D. Justin, Amy McGovern, and John T. Allen (2025)</strong>,
+        <strong>Foundational Research:</strong> Built upon <em>FrontFinder AI</em> by <strong>Andrew D. Justin, Amy McGovern, and John T. Allen (2025)</strong>,
         &ldquo;FrontFinder AI: Efficient Identification of Frontal Boundaries over the Continental United States and NOAA&rsquo;s Unified Surface Analysis Domain Using the UNET3+ Model Architecture,&rdquo;
         <em>Artificial Intelligence for the Earth Systems</em>, 4(1), e240043 (<a href="https://doi.org/10.1175/AIES-D-24-0043.1" target="_blank" rel="noopener">10.1175/AIES-D-24-0043.1</a>),
-        originally developed with the NSF AI Institute for Research on Trustworthy AI in Weather, Climate, and Coastal Oceanography (AI2ES; CC0 1.0).
+        and earlier work by <strong>Justin, Willingham, McGovern, and Allen (2023)</strong> (<a href="https://doi.org/10.1175/AIES-D-22-0052.1" target="_blank" rel="noopener">10.1175/AIES-D-22-0052.1</a>),
+        originally developed with NSF AI2ES (<a href="https://github.com/ai2es/fronts" target="_blank" rel="noopener">ai2es/fronts</a>; CC0 1.0) using ERA5 reanalysis and NOAA/WPC human surface analyses.
       </div>
       <ul class="attr-updates">
-        <li><strong>Global 0.25&deg; Coverage:</strong> Circular-longitude &amp; hemispheric-mirrored inference eliminating 0&deg;/180&deg; seams across both hemispheres.</li>
-        <li><strong>Upgraded <code>model_8</code> (18 Channels):</strong> Adds live 6h temperature &amp; height tendencies plus surface troughs (TROF), drylines (DL), and tropical waves (TT).</li>
-        <li><strong>Dedicated Tropical <code>model_9_trop</code>:</strong> Pure-2D U-Net 3+ (36&deg;S&ndash;36&deg;N) identifying ITCZ/NETWC, Monsoonal Troughs (MT), and tropical waves.</li>
-        <li><strong>14-Day 7-Domain Operational Suite:</strong> Automated 6-hourly GFS runs (F000&ndash;F168 6h + F180&ndash;F336 12h), isotonic probability shading, GeoJSON/GIF loops, offline browser PWA (<code>model_8_lite</code>), and edge-protected Cloudflare hosting.</li>
+        <li><strong>Global 0.25&deg; GFS Guidance:</strong> Circular-longitude &amp; Coriolis-equivariant hemispheric mirroring across 11 domains (Global, 8 continental/regional, 2 polar stereographic).</li>
+        <li><strong>Desktop Operational Architecture:</strong> 18-ch 3D <code>model_8</code> (CF, WF, SF, OF, TROF, DL, TT) + 2D <code>model_9_trop</code> (ITCZ, MT, TT) trained on GFS 0.25&deg; fields.</li>
+        <li><strong>Probability Shading Semantics:</strong> F000-calibrated shading reflects local boundary-detection confidence in the deterministic GFS solution, not ensemble positional uncertainty.</li>
+        <li><strong>14-Day Automation:</strong> 6-hourly GFS runs (F000&ndash;F168 6h + F180&ndash;F336 12h), GeoJSON/GIF loops, and edge-protected Cloudflare Workers portal.</li>
       </ul>
     </footer>
   </main>
@@ -652,9 +669,16 @@ export const PORTAL_HTML = `<!doctype html>
       europe: "Europe (0\u00b0)",
       mideast: "Middle East",
       tropical: "Tropical Belt",
-      sh_aus: "Australia / SH"
+      sh_aus: "Australia / SH",
+      rus_nw_asia: "RUS/N.W. Asia",
+      china_se_asia: "China/S.E. Asia",
+      north_pole: "N. Pole",
+      south_pole: "S. Pole"
     };
-    const DOMAIN_ORDER = ["global", "conus", "americas", "europe", "mideast", "tropical", "sh_aus"];
+    const DOMAIN_ORDER = [
+      "global", "conus", "americas", "europe", "mideast", "tropical", "sh_aus",
+      "rus_nw_asia", "china_se_asia", "north_pole", "south_pole"
+    ];
     const BOUNDARY_META = [
       ["CF", "Cold Front", "#1d4ed8"],
       ["WF", "Warm Front", "#dc2626"],
@@ -683,7 +707,7 @@ export const PORTAL_HTML = `<!doctype html>
     };
 
     const el = Object.fromEntries([
-      "cycleSelect","domainTabs","modeScrubBtn","modeGifBtn","stageImg","hudStamp",
+      "cycleSelect","domainSelect","domainTabs","modeScrubBtn","modeGifBtn","stageImg","hudStamp",
       "loader","loaderText","fhrSlider","fhrMinLbl","fhrMaxLbl","firstBtn","prevBtn",
       "playBtn","nextBtn","lastBtn","fpsSelect","quickJumps","dlPngBtn","dlGifBtn",
       "dlGeoBtn","boundaryBadges","themeBtn","logoutBtn","zoomBtn","lightbox","lightboxImg"
@@ -704,16 +728,52 @@ export const PORTAL_HTML = `<!doctype html>
       const header = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, hlen)));
       return { header, bytes: new Uint8Array(ab), payloadOffset: 8 + hlen };
     }
+    function getActiveDomains() {
+      const mDoms = state.manifest?.domains;
+      if (Array.isArray(mDoms) && mDoms.length) {
+        return DOMAIN_ORDER.filter(d => mDoms.includes(d));
+      }
+      return DOMAIN_ORDER;
+    }
+    const DOMAIN_GROUPS = [
+      { label: "Global", domains: ["global"] },
+      { label: "Continental & Regional", domains: ["conus", "americas", "europe", "mideast", "tropical", "sh_aus", "rus_nw_asia", "china_se_asia"] },
+      { label: "Polar", domains: ["north_pole", "south_pole"] }
+    ];
     function buildDomainTabs() {
+      const active = getActiveDomains();
       el.domainTabs.innerHTML = "";
-      DOMAIN_ORDER.forEach((d, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "domain-tab" + (d === state.domain ? " active" : "") + (state.packCache.has(state.cycleTag + "/" + d) ? " cached" : "");
-        btn.innerHTML = '<span class="dot"></span>' + (DOMAIN_LABELS[d] || d);
-        btn.title = (DOMAIN_LABELS[d] || d) + " (Key " + (idx + 1) + ")";
-        btn.addEventListener("click", () => selectDomain(d));
-        el.domainTabs.appendChild(btn);
+      el.domainSelect.innerHTML = "";
+      const keyHints = ["1","2","3","4","5","6","7","8","9","0","-"];
+      let firstGroup = true;
+      DOMAIN_GROUPS.forEach(grp => {
+        const grpDoms = grp.domains.filter(d => active.includes(d));
+        if (!grpDoms.length) return;
+        if (!firstGroup) {
+          const sep = document.createElement("span");
+          sep.className = "domain-sep";
+          el.domainTabs.appendChild(sep);
+        }
+        firstGroup = false;
+        const og = document.createElement("optgroup");
+        og.label = grp.label;
+        grpDoms.forEach(d => {
+          const idx = active.indexOf(d);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "domain-tab" + (d === state.domain ? " active" : "") + (state.packCache.has(state.cycleTag + "/" + d) ? " cached" : "");
+          btn.innerHTML = '<span class="dot"></span>' + (DOMAIN_LABELS[d] || d);
+          btn.title = (DOMAIN_LABELS[d] || d) + (keyHints[idx] ? " (Key " + keyHints[idx] + ")" : "");
+          btn.addEventListener("click", () => selectDomain(d));
+          el.domainTabs.appendChild(btn);
+
+          const opt = document.createElement("option");
+          opt.value = d;
+          opt.textContent = DOMAIN_LABELS[d] || d;
+          if (d === state.domain) opt.selected = true;
+          og.appendChild(opt);
+        });
+        el.domainSelect.appendChild(og);
       });
     }
     function buildQuickJumps() {
@@ -799,6 +859,8 @@ export const PORTAL_HTML = `<!doctype html>
       const res = await fetch("/api/cycle/" + encodeURIComponent(tag) + "/manifest", { credentials: "same-origin" });
       if (res.status === 401) { window.location.reload(); return; }
       state.manifest = await res.json();
+      const activeDoms = getActiveDomains();
+      if (!activeDoms.includes(state.domain)) state.domain = activeDoms[0] || "global";
       state.fhrs = state.manifest.forecast_hours_completed || [];
       state.stepIndex = 0;
       el.fhrSlider.min = "0"; el.fhrSlider.max = String(Math.max(0, state.fhrs.length - 1)); el.fhrSlider.value = "0";
@@ -849,6 +911,8 @@ export const PORTAL_HTML = `<!doctype html>
       finally { el.dlGeoBtn.disabled = false; el.dlGeoBtn.textContent = "Download GeoJSON"; }
     }
     async function init() {
+      const qDom = new URLSearchParams(window.location.search).get("domain");
+      if (qDom && DOMAIN_ORDER.includes(qDom)) state.domain = qDom;
       try {
         const res = await fetch("/api/index", { credentials: "same-origin" });
         if (res.status === 401) { window.location.reload(); return; }
@@ -861,6 +925,7 @@ export const PORTAL_HTML = `<!doctype html>
       } catch (err) { el.loaderText.textContent = "Error: " + err.message; }
     }
     el.cycleSelect.addEventListener("change", e => loadCycle(e.target.value));
+    el.domainSelect.addEventListener("change", e => selectDomain(e.target.value));
     el.modeScrubBtn.addEventListener("click", () => setViewMode("scrub"));
     el.modeGifBtn.addEventListener("click", () => setViewMode("gif"));
     el.fhrSlider.addEventListener("input", e => { stopPlay(); setStep(Number(e.target.value)); });
@@ -872,7 +937,7 @@ export const PORTAL_HTML = `<!doctype html>
     el.dlPngBtn.addEventListener("click", downloadCurrentPng);
     el.dlGifBtn.addEventListener("click", downloadCurrentGif);
     el.dlGeoBtn.addEventListener("click", downloadCurrentGeoJson);
-    el.themeBtn.addEventListener("click", () => { const n = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", n); el.themeBtn.textContent = n === "dark" ? "Light Mode" : "Dark Mode"; });
+    el.themeBtn.addEventListener("click", () => { const n = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", n); el.themeBtn.textContent = n === "dark" ? "Light" : "Dark"; });
     el.logoutBtn.addEventListener("click", async () => { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); window.location.reload(); });
     const openLb = () => { if (!el.stageImg.src) return; el.lightboxImg.src = el.stageImg.src; el.lightbox.classList.add("open"); };
     el.stageImg.addEventListener("click", openLb); el.zoomBtn.addEventListener("click", openLb);
@@ -885,7 +950,9 @@ export const PORTAL_HTML = `<!doctype html>
       else if (e.key === "Home") { e.preventDefault(); stopPlay(); setStep(0); }
       else if (e.key === "End") { e.preventDefault(); stopPlay(); setStep(state.fhrs.length - 1); }
       else if (e.key === " ") { e.preventDefault(); state.playing ? stopPlay() : startPlay(); }
-      else if (e.key >= "1" && e.key <= "7") { const d = DOMAIN_ORDER[Number(e.key) - 1]; if (d) selectDomain(d); }
+      else if (e.key >= "1" && e.key <= "9") { const d = getActiveDomains()[Number(e.key) - 1]; if (d) selectDomain(d); }
+      else if (e.key === "0") { const d = getActiveDomains()[9]; if (d) selectDomain(d); }
+      else if (e.key === "-") { const d = getActiveDomains()[10]; if (d) selectDomain(d); }
     });
     init();
   </script>

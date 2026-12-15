@@ -80,7 +80,12 @@ import run_global_forecast_v3 as v3
 # 1. NOAA OPC / WPC / NHC STANDARD COLORS & SYMBOLOGY
 # =============================================================================
 ALL_BOUNDARIES = v3.ALL_BOUNDARIES
-ALL_DOMAINS = v3.ALL_DOMAINS
+ALL_DOMAINS = list(v3.ALL_DOMAINS) + [
+    "rus_nw_asia",
+    "china_se_asia",
+    "north_pole",
+    "south_pole",
+]
 DEFAULT_14DAY_FHRS = v3.DEFAULT_14DAY_FHRS
 
 NOAA_STYLE = {
@@ -483,9 +488,14 @@ def filter_hl_for_domain(
         lon_min, lon_max, lat_min, lat_max = extent_lonlat
         mlon = 0.0 if (lon_max - lon_min) >= 359.0 else (lon_max - lon_min) * margin_frac
         mlat = (lat_max - lat_min) * margin_frac
-        lon_val = pt["lon360"] if clon == 180 else pt["lon180"]
-        if clon == 180 and lon_val < lon_min - 10:
-            lon_val += 360.0
+        if clon == 180:
+            lon_val = pt["lon360"]
+            if lon_val < lon_min - 10:
+                lon_val += 360.0
+        elif clon == 0:
+            lon_val = pt["lon180"]
+        else:
+            lon_val = ((pt["lon360"] - clon + 180.0) % 360.0) - 180.0 + clon
         return (lon_min + mlon) <= lon_val <= (lon_max - mlon) and (lat_min + mlat) <= pt["lat"] <= (lat_max - mlat)
 
     kept_lows = []
@@ -787,8 +797,10 @@ class NOAAFrontPathEffect(pe.AbstractPathEffect):
 def _split_for_projection(pts_360: list, clon: float = 0.0) -> list[list[tuple[float, float]]]:
     if clon == 180:
         pts_proj = [(lon % 360.0, lat) for lon, lat in pts_360]
-    else:
+    elif clon == 0:
         pts_proj = [(lon - 360.0 if lon > 180.0 else lon, lat) for lon, lat in pts_360]
+    else:
+        pts_proj = [(((lon - clon + 180.0) % 360.0) - 180.0 + clon, lat) for lon, lat in pts_360]
     segs, cur = [], [pts_proj[0]]
     for p in pts_proj[1:]:
         if abs(p[0] - cur[-1][0]) > 180.0:
@@ -826,7 +838,36 @@ def plot_probability_shading_v4(
         )
 
 
-def plot_noaa_polylines(ax, polylines_by_type: dict, codes: list[str], clon: float = 0.0, is_global: bool = False):
+def _split_polar_polyline(pts_360: list, proj, lat_bound: float, is_north: bool) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Filter a global polyline to the target polar hemisphere and transform to projected (x, y) coords."""
+    segs, cur = [], []
+    for lon360, lat in pts_360:
+        in_hemi = (lat >= lat_bound) if is_north else (lat <= lat_bound)
+        if in_hemi:
+            cur.append((lon360 - 360.0 if lon360 > 180.0 else lon360, lat))
+        else:
+            if len(cur) >= 2:
+                segs.append(cur)
+            cur = []
+    if len(cur) >= 2:
+        segs.append(cur)
+
+    out = []
+    pc = ccrs.PlateCarree()
+    for seg in segs:
+        arr = np.asarray(seg, dtype=np.float64)
+        xyz = proj.transform_points(pc, arr[:, 0], arr[:, 1])
+        valid = np.isfinite(xyz[:, 0]) & np.isfinite(xyz[:, 1])
+        if np.sum(valid) >= 2:
+            out.append((xyz[valid, 0], xyz[valid, 1]))
+    return out
+
+
+def plot_noaa_polylines(
+    ax, polylines_by_type: dict, codes: list[str], clon: float = 0.0, is_global: bool = False,
+    proj=None, is_polar: bool = False, polar_lat_bound: float = 42.0, is_north_pole: bool = True,
+    use_projected: bool = False, min_lat: float | None = None,
+):
     size_pt = 3.7 if is_global else 5.0
     spacing_pt = 23.0 if is_global else 22.0
     lw_scale = 0.88 if is_global else 1.05
@@ -840,8 +881,62 @@ def plot_noaa_polylines(ax, polylines_by_type: dict, codes: list[str], clon: flo
         lw = st["lw"] * lw_scale
         z = 5.5 if st["pip"] is not None else 4.6
         for pts_360 in polylines_by_type.get(code, []):
+            if is_polar and proj is not None:
+                for xs, ys in _split_polar_polyline(pts_360, proj, polar_lat_bound, is_north_pole):
+                    if st["pip"] is not None:
+                        eff = NOAAFrontPathEffect(
+                            kind=st["pip"], size_pt=size_pt, spacing_pt=spacing_pt,
+                            lw_pt=lw, halo_pt=halo_pt, min_sub_pt=min_sub_pt,
+                        )
+                        ax.plot(xs, ys, color=st["color"], linewidth=lw,
+                                path_effects=[eff], clip_on=True, zorder=z)
+                    else:
+                        ax.plot(xs, ys, color=st["color"], linestyle=st["ls"], linewidth=lw,
+                                path_effects=[pe.Stroke(linewidth=lw + halo_pt, foreground="white", alpha=0.88), pe.Normal()],
+                                clip_on=True, zorder=z)
+                continue
+
+            if use_projected and proj is not None:
+                pc = ccrs.PlateCarree()
+                for seg in _split_for_projection(pts_360, clon=clon):
+                    sub_segs, cur = [], []
+                    for lon_w, lat_w in seg:
+                        if min_lat is None or lat_w >= min_lat:
+                            lon180 = ((lon_w + 180.0) % 360.0) - 180.0
+                            cur.append((lon180, lat_w))
+                        else:
+                            if len(cur) >= 2:
+                                sub_segs.append(cur)
+                            cur = []
+                    if len(cur) >= 2:
+                        sub_segs.append(cur)
+                    for s_pts in sub_segs:
+                        arr = np.asarray(s_pts, dtype=np.float64)
+                        xyz = proj.transform_points(pc, arr[:, 0], arr[:, 1])
+                        valid = np.isfinite(xyz[:, 0]) & np.isfinite(xyz[:, 1])
+                        if np.sum(valid) < 2:
+                            continue
+                        xs, ys = xyz[valid, 0], xyz[valid, 1]
+                        if st["pip"] is not None:
+                            eff = NOAAFrontPathEffect(
+                                kind=st["pip"], size_pt=size_pt, spacing_pt=spacing_pt,
+                                lw_pt=lw, halo_pt=halo_pt, min_sub_pt=min_sub_pt,
+                            )
+                            ax.plot(xs, ys, color=st["color"], linewidth=lw,
+                                    path_effects=[eff], clip_on=True, zorder=z)
+                        else:
+                            ax.plot(xs, ys, color=st["color"], linestyle=st["ls"], linewidth=lw,
+                                    path_effects=[pe.Stroke(linewidth=lw + halo_pt, foreground="white", alpha=0.88), pe.Normal()],
+                                    clip_on=True, zorder=z)
+                continue
+
             for seg in _split_for_projection(pts_360, clon=clon):
-                xs = [p[0] for p in seg]
+                if proj is not None and clon not in (0, 180):
+                    xs = [p[0] - clon for p in seg]
+                    plot_crs = proj
+                else:
+                    xs = [p[0] for p in seg]
+                    plot_crs = ccrs.PlateCarree()
                 ys = [p[1] for p in seg]
                 if st["pip"] is not None:
                     eff = NOAAFrontPathEffect(
@@ -849,16 +944,17 @@ def plot_noaa_polylines(ax, polylines_by_type: dict, codes: list[str], clon: flo
                         lw_pt=lw, halo_pt=halo_pt, min_sub_pt=min_sub_pt,
                     )
                     ax.plot(xs, ys, color=st["color"], linewidth=lw,
-                            transform=ccrs.PlateCarree(), path_effects=[eff], zorder=z)
+                            transform=plot_crs, path_effects=[eff], zorder=z)
                 else:
                     ax.plot(xs, ys, color=st["color"], linestyle=st["ls"], linewidth=lw,
-                            transform=ccrs.PlateCarree(),
+                            transform=plot_crs,
                             path_effects=[pe.Stroke(linewidth=lw + halo_pt, foreground="white", alpha=0.88), pe.Normal()],
                             zorder=z)
 
 
 def plot_hl_centers(
-    ax, lows: list[dict], highs: list[dict], is_global: bool = False, extent_lonlat: list[float] | None = None
+    ax, lows: list[dict], highs: list[dict], is_global: bool = False, extent_lonlat: list[float] | None = None,
+    proj=None, clon: float = 0.0, is_polar: bool = False, use_projected: bool = False,
 ):
     sym_size = 11.5 if is_global else 15.5
     num_size = 6.2 if is_global else 8.0
@@ -879,9 +975,41 @@ def plot_hl_centers(
         col = COLOR_LOW if is_low else COLOR_HIGH
         num_col = "#991B1B" if is_low else "#1E3A8A"
 
+        if (is_polar or use_projected) and proj is not None:
+            px, py = proj.transform_point(lon_val, lat_val, ccrs.PlateCarree())
+            if not (np.isfinite(px) and np.isfinite(py)):
+                continue
+            ax.text(
+                px, py, sym,
+                color=col, fontsize=sym_size, fontweight="bold", fontfamily="DejaVu Sans",
+                ha="center", va="center",
+                path_effects=[pe.withStroke(linewidth=halo_w, foreground="white")],
+                clip_on=True, zorder=8.5,
+            )
+            if center.get("stamp_pressure", True):
+                ax.annotate(
+                    f"{center['p_hpa']}",
+                    xy=(px, py),
+                    xycoords="data",
+                    xytext=(0, y_off_pt),
+                    textcoords="offset points",
+                    color=num_col, fontsize=num_size, fontweight="bold", fontfamily="DejaVu Sans",
+                    ha="center", va="top",
+                    path_effects=[pe.withStroke(linewidth=2.2, foreground="white")],
+                    annotation_clip=True, zorder=8.4,
+                )
+            continue
+
         near_bottom = (extent_lonlat is not None) and ((lat_val - lat_min) / lat_span < 0.08)
         near_top = (extent_lonlat is not None) and ((lat_max - lat_val) / lat_span < 0.05)
-        lon_cmp = center["lon360"] if lon_max > 180.0 else lon_val
+        if proj is not None and clon not in (0, 180):
+            lon_cmp = ((center["lon360"] - clon + 180.0) % 360.0) - 180.0 + clon
+            plot_x = lon_cmp - clon
+            plot_crs = proj
+        else:
+            lon_cmp = center["lon360"] if lon_max > 180.0 else lon_val
+            plot_x = lon_val
+            plot_crs = ccrs.PlateCarree()
         near_left = (extent_lonlat is not None) and (lon_span < 359.0) and ((lon_cmp - lon_min) / lon_span < 0.03)
         near_right = (extent_lonlat is not None) and (lon_span < 359.0) and ((lon_max - lon_cmp) / lon_span < 0.03)
 
@@ -891,17 +1019,17 @@ def plot_hl_centers(
         num_va = "bottom" if near_bottom else "top"
 
         ax.text(
-            lon_val, lat_val, sym,
+            plot_x, lat_val, sym,
             color=col, fontsize=sym_size, fontweight="bold", fontfamily="DejaVu Sans",
-            ha=sym_ha, va=sym_va, transform=ccrs.PlateCarree(),
+            ha=sym_ha, va=sym_va, transform=plot_crs,
             path_effects=[pe.withStroke(linewidth=halo_w, foreground="white")],
             clip_on=True, zorder=8.5,
         )
         if center.get("stamp_pressure", True):
             ax.annotate(
                 f"{center['p_hpa']}",
-                xy=(lon_val, lat_val),
-                xycoords=ccrs.PlateCarree()._as_mpl_transform(ax),
+                xy=(plot_x, lat_val),
+                xycoords=plot_crs._as_mpl_transform(ax),
                 xytext=(0, num_yoff),
                 textcoords="offset points",
                 color=num_col, fontsize=num_size, fontweight="bold", fontfamily="DejaVu Sans",
@@ -1100,6 +1228,140 @@ def render_all_7_domains_v4(
                   bbox_to_anchor=(0.5, -0.19), ncol=4, fontsize=7.6, handlelength=2.8, frameon=True, facecolor="white")
         ax.set_title(f"FrontFinder Global v4 — {subtitle}\n{title_stamp}", fontsize=11.3, fontweight="bold")
         _save_fig_atomic(fig, maps_root / tag / f"{tag}_v4_F{fhr:03d}.png", dpi=135)
+
+    # 8. RUS/N.W. ASIA (20°E–130°E, 35°N–82°N: Lambert Conformal — Western Russia, Central Asia & Siberia)
+    rus_extent = [20, 130, 35, 82]
+    rus_clon = 75
+    lows_rus, highs_rus = filter_hl_for_domain(
+        raw_lows, raw_highs,
+        min_same_km=750.0, min_cross_km=520.0, max_lows=14, max_highs=14,
+        extent_lonlat=rus_extent, clon=rus_clon, margin_frac=0.0,
+    )
+    lat_mask_rus = lats_05 >= 15.0
+    lats_rus = lats_05[lat_mask_rus]
+    cal_rus = {k: v[lat_mask_rus, :] for k, v in cal_cyc_05.items()}
+    mslp_rus = mslp_cyc[lat_mask_rus, :]
+
+    fig = plt.figure(figsize=(12.2, 7.6))
+    proj_rus = ccrs.LambertConformal(central_longitude=rus_clon, central_latitude=58, standard_parallels=(45, 70))
+    ax = fig.add_subplot(1, 1, 1, projection=proj_rus)
+    ax.set_extent(rus_extent, crs=ccrs.PlateCarree())
+    ax.add_feature(cfeature.LAND, facecolor="#F3F4F6", zorder=0)
+    ax.add_feature(cfeature.OCEAN, facecolor="#EDF4FA", zorder=0)
+    ax.add_feature(cfeature.COASTLINE, linewidth=0.7, edgecolor="#374151", zorder=2)
+    ax.add_feature(cfeature.BORDERS, linewidth=0.45, edgecolor="#6B7280", zorder=2)
+    plot_probability_shading_v4(ax, cal_rus, lons_05_cyc, lats_rus, ALL_BOUNDARIES, alpha_scale=0.82)
+    cs = ax.contour(lons_05_cyc, lats_rus, mslp_rus, levels=np.arange(940, 1060, 4),
+                    colors="#475569", linewidths=0.60, alpha=0.62, transform=ccrs.PlateCarree(), zorder=4)
+    clbls = ax.clabel(cs, inline=True, fontsize=6.8, fmt="%d")
+    for txt in clbls:
+        txt.set_clip_on(True)
+        txt.set_clip_path(ax.patch)
+    plot_noaa_polylines(ax, polylines_oriented, ALL_BOUNDARIES, clon=rus_clon, is_global=False, proj=proj_rus, use_projected=True, min_lat=15.0)
+    plot_hl_centers(ax, lows_rus, highs_rus, is_global=False, extent_lonlat=rus_extent, proj=proj_rus, clon=rus_clon, use_projected=True)
+    gl = ax.gridlines(draw_labels=True, xlocs=[20, 40, 60, 80, 100, 120, 140], ylocs=[40, 50, 60, 70, 80],
+                      linewidth=0.35, color="#9CA3AF", alpha=0.5, x_inline=False, y_inline=False)
+    gl.top_labels = False
+    gl.right_labels = False
+    gl.rotate_labels = False
+    ax.legend(handles=build_noaa_legend_handles(ALL_BOUNDARIES), loc="lower center",
+              bbox_to_anchor=(0.5, -0.20), ncol=4, fontsize=7.6, handlelength=2.8, frameon=True, facecolor="white")
+    ax.set_title(f"FrontFinder Global v4 — RUS/N.W. Asia (Lambert Conformal — Western Russia, Central Asia & Siberia)\n{title_stamp}",
+                 fontsize=11.3, fontweight="bold")
+    _save_fig_atomic(fig, maps_root / "rus_nw_asia" / f"rus_nw_asia_v4_F{fhr:03d}.png", dpi=135)
+
+    # 9. CHINA/S.E. ASIA (70°E–185°E, 5°N–78°N: Robinson — China, SE Asia, Russian Far East & NW Pacific)
+    csa_extent = [70, 185, 5, 78]
+    csa_clon = 128
+    lows_csa, highs_csa = filter_hl_for_domain(
+        raw_lows, raw_highs,
+        min_same_km=750.0, min_cross_km=520.0, max_lows=16, max_highs=16,
+        extent_lonlat=csa_extent, clon=csa_clon, margin_frac=0.0,
+    )
+    fig = plt.figure(figsize=(12.2, 8.2))
+    proj_csa = ccrs.Robinson(central_longitude=csa_clon)
+    ax = fig.add_subplot(1, 1, 1, projection=proj_csa)
+    ax.set_extent([csa_extent[0] - csa_clon, csa_extent[1] - csa_clon, csa_extent[2], csa_extent[3]],
+                  crs=ccrs.PlateCarree(central_longitude=csa_clon))
+    ax.add_feature(cfeature.LAND, facecolor="#F3F4F6", zorder=0)
+    ax.add_feature(cfeature.OCEAN, facecolor="#EDF4FA", zorder=0)
+    ax.add_feature(cfeature.COASTLINE, linewidth=0.7, edgecolor="#374151", zorder=2)
+    ax.add_feature(cfeature.BORDERS, linewidth=0.45, edgecolor="#6B7280", zorder=2)
+    plot_probability_shading_v4(ax, cal_cyc_05, lons_05_cyc, lats_05, ALL_BOUNDARIES, alpha_scale=0.82)
+    cs = ax.contour(lons_05_cyc, lats_05, mslp_cyc, levels=np.arange(940, 1060, 4),
+                    colors="#475569", linewidths=0.60, alpha=0.62, transform=ccrs.PlateCarree(), zorder=4)
+    clbls = ax.clabel(cs, inline=True, fontsize=6.8, fmt="%d")
+    for txt in clbls:
+        txt.set_clip_on(True)
+        txt.set_clip_path(ax.patch)
+    plot_noaa_polylines(ax, polylines_oriented, ALL_BOUNDARIES, clon=csa_clon, is_global=False, proj=proj_csa, use_projected=True)
+    plot_hl_centers(ax, lows_csa, highs_csa, is_global=False, extent_lonlat=csa_extent, proj=proj_csa, clon=csa_clon, use_projected=True)
+    gl = ax.gridlines(draw_labels=True, xlocs=[80, 100, 120, 140, 160, 180], ylocs=[10, 20, 30, 40, 50, 60, 70],
+                      linewidth=0.35, color="#9CA3AF", alpha=0.5, x_inline=False, y_inline=False)
+    gl.top_labels = False
+    gl.right_labels = False
+    gl.rotate_labels = False
+    ax.legend(handles=build_noaa_legend_handles(ALL_BOUNDARIES), loc="lower center",
+              bbox_to_anchor=(0.5, -0.18), ncol=4, fontsize=7.6, handlelength=2.8, frameon=True, facecolor="white")
+    ax.set_title(f"FrontFinder Global v4 — China/S.E. Asia (Robinson — China, SE Asia, Russian Far East & NW Pacific)\n{title_stamp}",
+                 fontsize=11.3, fontweight="bold")
+    _save_fig_atomic(fig, maps_root / "china_se_asia" / f"china_se_asia_v4_F{fhr:03d}.png", dpi=135)
+
+    # 10-11. POLAR STEREOGRAPHIC VIEWS (N. Pole 50°N–90°N & S. Pole 90°S–50°S)
+    theta_circle = np.linspace(0, 2 * np.pi, 180)
+    circle_verts = np.vstack([np.sin(theta_circle), np.cos(theta_circle)]).T
+    circle_path = MplPath(circle_verts * 0.5 + 0.5)
+
+    polar_specs = [
+        ("north_pole", "N. Pole (North Polar Stereographic, 50°N–90°N)",
+         ccrs.NorthPolarStereo(central_longitude=0), [-180, 180, 50, 90], True, 45.0, 51.0, [60, 70, 80]),
+        ("south_pole", "S. Pole (South Polar Stereographic, 90°S–50°S)",
+         ccrs.SouthPolarStereo(central_longitude=0), [-180, 180, -90, -50], False, -45.0, -51.0, [-80, -70, -60]),
+    ]
+    for ptag, psub, pproj, pext, is_np, lat_slice_lim, hl_lat_lim, ylocs_p in polar_specs:
+        if is_np:
+            lat_mask_05 = lats_05 >= lat_slice_lim
+            p_lows_in = [c for c in raw_lows if c["lat"] >= hl_lat_lim]
+            p_highs_in = [c for c in raw_highs if c["lat"] >= hl_lat_lim]
+        else:
+            lat_mask_05 = lats_05 <= lat_slice_lim
+            p_lows_in = [c for c in raw_lows if c["lat"] <= hl_lat_lim]
+            p_highs_in = [c for c in raw_highs if c["lat"] <= hl_lat_lim]
+
+        lows_p, highs_p = filter_hl_for_domain(
+            p_lows_in, p_highs_in, min_same_km=750.0, min_cross_km=520.0, max_lows=14, max_highs=14
+        )
+        lats_p = lats_05[lat_mask_05]
+        cal_p = {k: v[lat_mask_05, :] for k, v in cal_cyc_05.items()}
+        mslp_p = mslp_cyc[lat_mask_05, :]
+
+        fig = plt.figure(figsize=(10.5, 10.2))
+        ax = fig.add_subplot(1, 1, 1, projection=pproj)
+        ax.set_extent(pext, crs=ccrs.PlateCarree())
+        ax.set_boundary(circle_path, transform=ax.transAxes)
+        ax.add_feature(cfeature.LAND, facecolor="#F3F4F6", zorder=0)
+        ax.add_feature(cfeature.OCEAN, facecolor="#EDF4FA", zorder=0)
+        ax.add_feature(cfeature.COASTLINE, linewidth=0.65, edgecolor="#374151", zorder=2)
+        ax.add_feature(cfeature.BORDERS, linewidth=0.40, edgecolor="#6B7280", zorder=2)
+        plot_probability_shading_v4(ax, cal_p, lons_05_cyc, lats_p, ALL_BOUNDARIES, alpha_scale=0.82)
+        cs = ax.contour(lons_05_cyc, lats_p, mslp_p, levels=np.arange(920, 1060, 4),
+                        colors="#475569", linewidths=0.58, alpha=0.62, transform=ccrs.PlateCarree(), zorder=4)
+        clbls = ax.clabel(cs, inline=True, fontsize=6.5, fmt="%d")
+        for txt in clbls:
+            txt.set_clip_on(True)
+            txt.set_clip_path(ax.patch)
+        plot_noaa_polylines(
+            ax, polylines_oriented, ALL_BOUNDARIES, clon=0, is_global=False,
+            proj=pproj, is_polar=True, polar_lat_bound=42.0 if is_np else -42.0, is_north_pole=is_np,
+        )
+        plot_hl_centers(ax, lows_p, highs_p, is_global=False, proj=pproj, is_polar=True)
+        gl = ax.gridlines(draw_labels=True, xlocs=np.arange(-180, 180, 30), ylocs=ylocs_p,
+                          linewidth=0.35, color="#9CA3AF", alpha=0.55, x_inline=False, y_inline=False)
+        gl.rotate_labels = False
+        ax.legend(handles=build_noaa_legend_handles(ALL_BOUNDARIES), loc="lower center",
+                  bbox_to_anchor=(0.5, -0.15), ncol=4, fontsize=7.6, handlelength=2.8, frameon=True, facecolor="white")
+        ax.set_title(f"FrontFinder Global v4 — {psub}\n{title_stamp}", fontsize=11.3, fontweight="bold", pad=14)
+        _save_fig_atomic(fig, maps_root / ptag / f"{ptag}_v4_F{fhr:03d}.png", dpi=135)
 
 
 def build_all_7_gifs_v4(out_dir: Path, fhrs: list[int], duration_ms: int = 480) -> dict:
@@ -1410,7 +1672,7 @@ def main():
 
     print(
         f"\n=== FrontFinder Global v4 Complete | Cycle {cycle_dt:%Y-%m-%d %HZ} | "
-        f"{len(completed_fhrs)}/{len(fhrs)} steps | {len(gif_summary)}/7 GIF loops | "
+        f"{len(completed_fhrs)}/{len(fhrs)} steps | {len(gif_summary)}/{len(ALL_DOMAINS)} GIF loops | "
         f"Runtime: {total_runtime:.1f}s | Peak RAM: {peak_rss_mb:.1f} MB | Output: {total_bytes / 1e6:.2f} MB ===",
         flush=True,
     )

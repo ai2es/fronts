@@ -28,7 +28,10 @@ from PIL import Image
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-ALL_DOMAINS = ["global", "conus", "americas", "europe", "mideast", "tropical", "sh_aus"]
+ALL_DOMAINS = [
+    "global", "conus", "americas", "europe", "mideast", "tropical", "sh_aus",
+    "rus_nw_asia", "china_se_asia", "north_pole", "south_pole",
+]
 MAX_KV_BYTES = int(24.5 * 1024 * 1024)  # Stay safely below Cloudflare KV's 25 MiB cap
 
 
@@ -187,39 +190,44 @@ def main():
 
     session = make_session(upload_token)
     total_bytes = 0
-    print(f"=== Publishing FrontFinder Cycle {cycle_tag} ({len(fhrs)} steps) -> {portal_url} ===", flush=True)
+    domains = manifest.get("domains") or ALL_DOMAINS
+    kv_writes = 0
+    print(f"=== Publishing FrontFinder Cycle {cycle_tag} ({len(fhrs)} steps, {len(domains)} domains) -> {portal_url} ===", flush=True)
 
-    # 1. Pack & upload all 7 WebP domain frame packs
-    for domain in ALL_DOMAINS:
+    # 1. Pack & upload WebP domain frame packs
+    for domain in domains:
         tp = time.time()
         pack = pack_domain_webp(cycle_dir, domain, fhrs, quality=args.webp_quality)
         upload_kv(session, portal_url, f"cycle/{cycle_tag}/pack/{domain}", pack)
+        kv_writes += 1
         mb = len(pack) / (1024 * 1024)
         total_bytes += len(pack)
-        print(f"  [pack] {domain:9s}: {mb:5.2f} MB ({len(fhrs)} WebP frames) in {time.time() - tp:.1f}s", flush=True)
+        print(f"  [pack] {domain:13s}: {mb:5.2f} MB ({len(fhrs)} WebP frames) in {time.time() - tp:.1f}s", flush=True)
 
-    # 2. Upload all 7 animated GIF loops (auto-detects v4 or v3)
-    for domain in ALL_DOMAINS:
+    # 2. Upload animated GIF loops (auto-detects v4 or v3)
+    for domain in domains:
         gif_path = _resolve_version_file(
             cycle_dir / "loops",
             [f"{domain}_v4_loop.gif", f"{domain}_v3_loop.gif"],
         )
         if gif_path is None:
-            print(f"  [gif ] {domain:9s}: missing, skipping", flush=True)
+            print(f"  [gif ] {domain:13s}: missing, skipping", flush=True)
             continue
         gif_bytes = gif_path.read_bytes()
         if len(gif_bytes) > MAX_KV_BYTES:
             raise RuntimeError(f"GIF {gif_path.name} exceeds 24.5 MiB ({len(gif_bytes)} bytes)")
         tp = time.time()
         upload_kv(session, portal_url, f"cycle/{cycle_tag}/gif/{domain}", gif_bytes, content_type="image/gif")
+        kv_writes += 1
         mb = len(gif_bytes) / (1024 * 1024)
         total_bytes += len(gif_bytes)
-        print(f"  [gif ] {domain:9s}: {mb:5.2f} MB in {time.time() - tp:.1f}s", flush=True)
+        print(f"  [gif ] {domain:13s}: {mb:5.2f} MB in {time.time() - tp:.1f}s", flush=True)
 
     # 3. Pack & upload gzipped GeoJSON bundle
     tp = time.time()
     gj_pack = pack_geojsons_gzip(cycle_dir, fhrs)
     upload_kv(session, portal_url, f"cycle/{cycle_tag}/geojson-pack", gj_pack)
+    kv_writes += 1
     total_bytes += len(gj_pack)
     print(f"  [geo ] geojson-pack: {len(gj_pack) / (1024 * 1024):5.2f} MB ({len(fhrs)} steps gzipped) in {time.time() - tp:.1f}s", flush=True)
 
@@ -231,6 +239,7 @@ def main():
     clean_manifest["loops"] = clean_loops
     manifest_bytes = json.dumps(clean_manifest, separators=(",", ":")).encode("utf-8")
     upload_kv(session, portal_url, f"cycle/{cycle_tag}/manifest.json", manifest_bytes, content_type="application/json")
+    kv_writes += 1
     total_bytes += len(manifest_bytes)
 
     # 5. Discover all published cycles, prune beyond --keep_cycles, and update index/cycles.json
@@ -260,14 +269,20 @@ def main():
                 "domains": manifest.get("domains", ALL_DOMAINS),
             })
         else:
-            # Format UTC ISO from YYYYMMDDHH
+            # Format UTC ISO from YYYYMMDDHH and preserve the cycle's actual published domains
             iso = f"{tag[0:4]}-{tag[4:6]}-{tag[6:8]}T{tag[8:10]}:00:00Z"
+            tag_pack_doms = {
+                k.split("/")[3]
+                for k in all_keys
+                if k.startswith(f"cycle/{tag}/pack/") and len(k.split("/")) == 4
+            }
+            tag_domains = [d for d in ALL_DOMAINS if d in tag_pack_doms] or ALL_DOMAINS[:7]
             index_entries.append({
                 "cycle_tag": tag,
                 "cycle_utc": iso,
                 "num_steps": 43,
                 "max_fhr": 336,
-                "domains": ALL_DOMAINS,
+                "domains": tag_domains,
             })
 
     index_payload = json.dumps({
@@ -276,11 +291,12 @@ def main():
         "cycles": index_entries,
     }, indent=2).encode("utf-8")
     upload_kv(session, portal_url, "index/cycles.json", index_payload, content_type="application/json")
+    kv_writes += 1
     total_bytes += len(index_payload)
 
     print(
         f"\n=== Published Cycle {cycle_tag} | {total_bytes / (1024 * 1024):.2f} MB uploaded "
-        f"| 17 KV writes | {len(keep_tags)} active cycle(s) | {time.time() - t0:.1f}s ===",
+        f"| {kv_writes} KV writes | {len(keep_tags)} active cycle(s) | {time.time() - t0:.1f}s ===",
         flush=True,
     )
 
