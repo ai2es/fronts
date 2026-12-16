@@ -34,11 +34,11 @@ USAD_CFG=configs/sooner_eval_regions_v2.0.1.yaml
 GLOBAL_CFG=/ourdisk/hpc/ai2es/tman/logs/sooner_eval_global_${RUN}_${SLURM_JOB_ID}.yaml
 sed "s|^run_name: .*|run_name: ${RUN}|; /\"2m_dewpoint_temperature\",/d" \
     "$GLOBAL_CONFIG" > "$GLOBAL_CFG"
-if grep -q "2m_dewpoint_temperature" "$USAD_CFG" "$GLOBAL_CFG"; then
+if grep -qE "[\"']2m_dewpoint_temperature[\"']" "$USAD_CFG" "$GLOBAL_CFG"; then
     echo "2m_dewpoint_temperature is still in an eval config; the 27-channel model would fail." >&2
     exit 1
 fi
-if ! grep -q "^run_name: ${RUN}$" "$GLOBAL_CFG"; then
+if ! grep -qxF "run_name: ${RUN}" "$GLOBAL_CFG"; then
     echo "run_name in $GLOBAL_CFG is not ${RUN}; not running." >&2
     exit 1
 fi
