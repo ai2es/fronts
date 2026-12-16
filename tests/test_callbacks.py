@@ -775,6 +775,17 @@ class TestVisualizationCallbackOnEpochEnd:
         assert "test/prediction" in payload
         assert any(k.startswith("test/performance_diagram/") for k in payload)
 
+    def test_logs_the_highest_forecast_probability_per_front_type(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Shows over the epochs whether the model's forecasts climb toward 100%."""
+        cb = self._make_callback(monkeypatch, every_n_epochs=1)
+        cb.subsample_x[1, 0, 1, 1] = 0.7  # the identity model passes this through as the CF probability
+        calls = []
+        monkeypatch.setattr(fc.wandb, "log", lambda payload, **kwargs: calls.append((payload, kwargs)))
+
+        cb.on_epoch_end(epoch=0)
+
+        assert calls[0][0]["test/max_probability/CF"] == pytest.approx(0.7)
+
     def test_skips_logging_outside_cadence(self, monkeypatch):
         cb = self._make_callback(monkeypatch, every_n_epochs=10)
         calls = []
