@@ -8,14 +8,56 @@ Each entry below is the code side of that model release.
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-16
+
+This release goes with the **`v2.0.2.keras` weights** on
+[Hugging Face](https://huggingface.co/aaaTman/FrontFinder/blob/main/v2.0.2.keras). The model takes the same 27-channel
+input stack as `v2.0.1.keras`, with the same architecture, output classes, and normalization layer. You can swap it in
+for v2.0.1 with no change to the inputs. What changed is the training labels: they now hold the fronts at 0-10°E.
+
+### Fixed
+
+- **Missing fronts at 0-10°E.** The old USAD front labels had almost no fronts between 0°E and 10°E. For 2019 at
+  30-60°N they held 123,944 front pixels at 350-360°E but only 155 at 0-10°E. The new converter (below) shifts
+  longitudes into the USAD domain (130-369.75°E), so 0-10°E lands at 360-370°E. `v2.0.2.keras` is trained on labels
+  rebuilt this way from the raw XML.
+- `wandb_config.entity` was never read, so runs went to the default W&B account. It now reaches `wandb.init`.
+- `scripts/sooner_eval_global_smoke.sbatch` and `scripts/sooner_eval_no_dewpoint.sbatch` edit your `GLOBAL_CONFIG`
+  with `sed`. They now stop if the edit missed, instead of running the full eval or feeding 28 channels to a
+  27-channel model.
+
 ### Added
 
+- **Front labels from raw XML.** `fronts.data.generate_fronts` converts NOAA front XML files (the 2006-2024 archive and
+  the 2025 files) to netCDF and registers them in an icechunk store as virtual chunks (`virtualizarr`). Each front
+  point goes on the nearest grid cell, and points outside the grid are dropped. It skips non-front lines and broken
+  XML fragments, keeps the store's time encoding on append, and runs as one Slurm task per
+  year. Configs: `configs/generate_fronts.yaml` and `configs/regenerate_fronts.yaml`. Jobs:
+  `scripts/sooner_regenerate_fronts.sbatch`, then `scripts/sooner_register_fronts.sbatch`.
+- Helper scripts for the front store: `scripts/verify_generate_fronts.py` (maps of one year),
+  `scripts/diagnose_fronts_time_encoding.py`, and `scripts/rollback_fronts_time_corruption.py`.
+- **Dilation vs. pooling ablation.** Three training configs (`configs/sooner_train_ablation_*.yaml`) that differ only
+  in label dilation and loss pooling, trained on the regenerated labels without 2 m dewpoint. A test keeps them in
+  step. `v2.0.2.keras` is the `dil1_pool25` variant (1-pixel dilation, 25 km pooling). Jobs:
+  `scripts/sooner_train_dilation_pooling_ablation.sbatch` and `scripts/sooner_eval_benchmark_regenerated.sbatch`, with
+  `configs/sooner_eval_regenerated.yaml`.
+- **Front frequency maps.** `fronts.evaluation.front_frequency` maps how many analyses had each front type near each
+  grid point, in the style of Justin et al. (2025) Fig. 6. Job: `scripts/sooner_front_frequency.sbatch`.
+- Training logs a reliability panel next to the CSI panel in the W&B performance diagram, and the highest forecast
+  probability per front type (`test/max_probability/<front type>`).
+- `scripts/pull_best_loss.sh` copies `_best_loss.keras` from the newest finished run on OSCER.
 - **Neighborhood calibration.** `fronts.neighborhood_calibration` fits an isotonic regression (a fit that never
   decreases) to the 50-250 km reliability curves from `fronts.evaluate`. It maps a raw probability to the chance of a
   front within that radius. The AIES paper used this scale for its maps. The module is a port of the legacy
   `calibrate_model.py` with two changes. Each bin is weighted by its pixel count. Pixels forecast below 0.01 get
   their own bin. The case-study plot uses the table when `predict_config.calibration_path` is set.
 - Eval stats now include `nbhd_truth_{ft}`. It is the weighted count of pixels within each radius of a front.
+
+### Changed
+
+- New dependencies for front-label generation: `shapely`, `netcdf4`, `defusedxml`, and `virtualizarr` (>=2.4,<2.7).
+  `zarr` is pinned below 3.2, because `virtualizarr` below 2.7 needs it, and 2.7 needs a newer numpy than TensorFlow
+  allows.
 
 ## [2.0.1] - 2026-11-24
 
@@ -117,6 +159,7 @@ Version 2 is a rewrite. The code is now an installable, typed, tested Python pac
 
 - FrontFinder workflow 1.0.0.
 
+[2.0.2]: https://github.com/ai2es/fronts/releases/tag/v2.0.2
 [2.0.1]: https://github.com/ai2es/fronts/releases/tag/v2.0.1
 [2.0.0]: https://github.com/ai2es/fronts/releases/tag/v2.0.0
 [1.0.0]: https://github.com/ai2es/fronts/releases/tag/v1.0.0
