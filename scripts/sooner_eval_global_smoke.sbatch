@@ -27,5 +27,9 @@ SMOKE_CONFIG=/ourdisk/hpc/ai2es/tman/logs/eval_global_smoke_${SLURM_JOB_ID}.yaml
 sed 's|time_end: "2026-01-01|time_end: "2023-06-22|; s|_global/"|_global_smoke/"|' \
     "$GLOBAL_CONFIG" > "$SMOKE_CONFIG"
 grep -E "time_end|outdir" "$SMOKE_CONFIG"
+if ! grep -q 'time_end: "2023-06-22' "$SMOKE_CONFIG" || ! grep -q '_global_smoke/"' "$SMOKE_CONFIG"; then
+    echo "GLOBAL_CONFIG does not spell time_end or outdir the way this script expects; not running." >&2
+    exit 1
+fi
 
 pixi run -e schooner python -m fronts.evaluation.global_eval --config_path "$SMOKE_CONFIG"
