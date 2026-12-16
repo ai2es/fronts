@@ -39,6 +39,8 @@ TRAIN_CONFIG=configs/sooner_train_ablation_${VARIANT}.yaml
 RUN_NAME=ablation_regen_nodew_${VARIANT}
 MODEL_PATH=/ourdisk/hpc/ai2es/tman/models/${RUN_NAME}/_best_loss.keras
 STATS_DIR=/ourdisk/hpc/ai2es/tman/models/stats/${RUN_NAME}/
+# Array job names do not hold the run name, so put it in the job comment for scripts/pull_best_loss.sh.
+scontrol update JobId="$SLURM_JOB_ID" Comment="$RUN_NAME" || true
 
 echo "Task ${SLURM_ARRAY_TASK_ID}: ${VARIANT} (${TRAIN_CONFIG})"
 

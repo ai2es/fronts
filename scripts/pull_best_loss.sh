@@ -5,8 +5,9 @@
 #   run_name  Pull this run. If you leave it out, the script picks the newest finished run.
 #   dest_dir  Where to save the file (default: the current folder). Saved as <run_name>_best_loss.keras.
 #
-# "Finished" means: the run has metrics_epoch.csv, no job in squeue names it, and its metrics file has not
-# changed for 30 minutes. This does not catch a run that crashed. The script shows the last metrics rows and asks
+# "Finished" means: the run has metrics_epoch.csv, no job in squeue names it in its job name or comment, and its
+# metrics file has not changed for 3 hours. Training sbatch scripts should put the run name in the job comment
+# (scontrol update JobId=$SLURM_JOB_ID Comment=$RUN_NAME), because array job names do not hold it. This does not catch a run that crashed. The script shows the last metrics rows and asks
 # before it copies, so check them.
 set -euo pipefail
 
@@ -24,7 +25,7 @@ remote() { ssh -S "$SOCK" "$HOST" "$@"; }
 if [[ -z "$RUN" ]]; then
 	RUN=$(remote bash -s "$ROOT" <<'EOF'
 root=$1
-active=$(squeue -u "$USER" -h -o '%j %Z' 2>/dev/null || true)
+active=$(squeue -u "$USER" -h -o '%j %k' 2>/dev/null || true)
 now=$(date +%s)
 ls -t "$root"/*/_best_loss.keras 2>/dev/null | while read -r ckpt; do
 	dir=$(dirname "$ckpt")
@@ -39,8 +40,8 @@ ls -t "$root"/*/_best_loss.keras 2>/dev/null | while read -r ckpt; do
 		echo "skip $run: no metrics_epoch.csv" >&2
 		continue
 	fi
-	if (( now - $(stat -c %Y "$csv") < 1800 )); then
-		echo "skip $run: metrics changed in the last 30 min" >&2
+	if (( now - $(stat -c %Y "$csv") < 10800 )); then
+		echo "skip $run: metrics changed in the last 3 hours" >&2
 		continue
 	fi
 	echo "$run"
