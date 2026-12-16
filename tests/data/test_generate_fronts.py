@@ -104,6 +104,27 @@ def test_convert_xml_to_dataset_skips_non_front_line_types(tmp_path):
     assert present_codes == {0.0, float(generate_fronts.PGEN_TYPE_IDENTIFIERS["COLD_FRONT"])}
 
 
+def test_convert_xml_to_dataset_skips_front_lines_with_fewer_than_two_points(tmp_path: pathlib.Path) -> None:
+    xml = """<?xml version="1.0" encoding="utf-8"?>
+<Product>
+  <Line pgenType="WARM_FRONT">
+    <Point Lon="-100.0" Lat="40.0"/>
+  </Line>
+  <Line pgenType="WARM_FRONT">
+  </Line>
+  <Line pgenType="COLD_FRONT">
+    <Point Lon="-100.0" Lat="45.0"/>
+    <Point Lon="-99.0" Lat="45.0"/>
+  </Line>
+</Product>
+"""
+    path = tmp_path / "short_lines.xml"
+    path.write_text(xml)
+    ds = generate_fronts.convert_xml_to_dataset(str(path), pd.Timestamp("2025-01-01"), FULL_DOMAIN_BB, distance_km=25.0)
+    present_codes = set(np.unique(ds["identifier"].values))
+    assert present_codes == {0.0, float(generate_fronts.PGEN_TYPE_IDENTIFIERS["COLD_FRONT"])}
+
+
 def _single_front_document(lon: float, lat: float, lon2: float, lat2: float) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <Products xmlns:ns2="http://www.example.org/productType">

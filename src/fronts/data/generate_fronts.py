@@ -299,6 +299,9 @@ def convert_xml_to_dataset(
             continue
 
         points = [(float(point.attrib["Lon"]), float(point.attrib["Lat"])) for point in line.iter("Point")]
+        if len(points) < 2:
+            logger.warning(f"Skipping {front_type} line with {len(points)} point(s) in {xml_path}")
+            continue
         lons = np.array([p[0] for p in points])
         lats = np.array([p[1] for p in points])
 
