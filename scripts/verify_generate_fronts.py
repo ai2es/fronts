@@ -14,11 +14,13 @@ already present in the store.
 
 import argparse
 import os
+from typing import cast
 
 import cartopy.crs as ccrs
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from cartopy.mpl.geoaxes import GeoAxes
 from matplotlib.colors import BoundaryNorm, ListedColormap
 
 from fronts import utils
@@ -92,7 +94,7 @@ def main() -> None:
         front_pixels = int((snapshot.values > 0).sum())
 
         fig = plt.figure(figsize=(12, 6))
-        ax = plt.axes(projection=ccrs.PlateCarree(central_longitude=250))
+        ax = cast(GeoAxes, plt.axes(projection=ccrs.PlateCarree(central_longitude=250)))
         ax.coastlines()
         ax.gridlines(draw_labels=True)
         mesh = ax.pcolormesh(

@@ -298,7 +298,7 @@ def convert_xml_to_dataset(
         if front_type not in PGEN_TYPE_IDENTIFIERS:
             continue
 
-        points = [(float(point.get("Lon")), float(point.get("Lat"))) for point in line.iter("Point")]
+        points = [(float(point.attrib["Lon"]), float(point.attrib["Lat"])) for point in line.iter("Point")]
         lons = np.array([p[0] for p in points])
         lats = np.array([p[1] for p in points])
 

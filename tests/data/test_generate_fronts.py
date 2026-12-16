@@ -248,6 +248,8 @@ def test_inspect_fronts_store_times_returns_written_times(fronts_storage_config,
     generate_fronts.write_netcdfs_to_icechunk_store(fronts_storage_config, [str(netcdf_path)], append=False)
 
     times = generate_fronts.inspect_fronts_store_times(fronts_storage_config)
+
+    assert times is not None
     assert times is not None
     assert list(times) == [valid_time]
 
@@ -271,6 +273,8 @@ def test_write_netcdfs_to_icechunk_store_append_increases_time_steps(fronts_stor
     generate_fronts.write_netcdfs_to_icechunk_store(fronts_storage_config, [str(second_path)], append=True)
 
     times = generate_fronts.inspect_fronts_store_times(fronts_storage_config)
+
+    assert times is not None
     assert list(times) == [first_time, second_time]
 
 
@@ -323,6 +327,8 @@ def test_write_netcdfs_to_icechunk_store_append_reuses_existing_time_encoding(fr
     generate_fronts.write_netcdfs_to_icechunk_store(fronts_storage_config, [str(new_path)], append=True)
 
     times = generate_fronts.inspect_fronts_store_times(fronts_storage_config)
+
+    assert times is not None
     assert list(times) == [pre_existing_time, new_time]
 
 
@@ -388,11 +394,13 @@ icechunk_storage_config:
         store_path=str(tmp_path / "store"), branch_name="main", virtual_chunk_local_path=f"{netcdf_dir}/"
     )
     times = generate_fronts.inspect_fronts_store_times(storage_config)
+    assert times is not None
     assert list(times) == [pd.Timestamp("2025-05-11T00:00")]
 
     # Second run with no new files is a no-op (does not raise, store unchanged).
     generate_fronts.main()
     times_after_rerun = generate_fronts.inspect_fronts_store_times(storage_config)
+    assert times_after_rerun is not None
     assert list(times_after_rerun) == [pd.Timestamp("2025-05-11T00:00")]
 
 
@@ -509,6 +517,7 @@ def test_main_registers_netcdfs_already_on_disk_without_reconverting(
         store_path=str(tmp_path / "store"), branch_name="main", virtual_chunk_local_path=f"{netcdf_dir}/"
     )
     times = generate_fronts.inspect_fronts_store_times(storage_config)
+    assert times is not None
     assert times is not None
     assert list(times) == [pd.Timestamp("2025-05-11T00:00")]
 
