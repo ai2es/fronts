@@ -4060,8 +4060,8 @@ packages:
   timestamp: 1734014884486
 - pypi: ./
   name: fronts
-  version: 2.0.1
-  sha256: 21e61b49d50fbc2fab84eceb907cbc24486576c4f06c42c522d353e8bbd18a32
+  version: 2.0.2
+  sha256: 7f63e21a68731d792eff7a10ae4e36909ca4150168f28318334750ec57f4e158
   requires_dist:
   - dacite>=1.9.2,<2
   - icechunk>=2

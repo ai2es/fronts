@@ -1,6 +1,6 @@
 [project]
 name = "fronts"
-version = "2.0.1"
+version = "2.0.2"
 description = "FrontFinder AI for finding various frontal and baroclinic boundaries"
 requires-python = ">=3.12,<=3.14.5"
 keywords = [
