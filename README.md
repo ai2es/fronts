@@ -14,17 +14,17 @@ The operational `v4` pipeline renders **11 map domains** (43 forecast steps per 
 
 | Group | Domain Key | Portal Label | Coverage / Projection | Delivery Channel |
 |---|---|---|---|---|
-| **Global** | `global` | Global | Global (`90°S–90°N`, Robinson) | Web Portal + Email |
-| **Regional (Original 6)** | `conus` | CONUS | Continental United States | Web Portal + Email |
-| | `americas` | C/S America | Central & South America | Web Portal + Email |
-| | `europe` | Europe (0°) | Europe & North Atlantic (Prime Meridian) | Web Portal + Email |
-| | `mideast` | Middle East | Middle East & North Africa | Web Portal + Email |
-| | `tropical` | Tropical Belt | Global Tropical Belt | Web Portal + Email |
-| | `sh_aus` | Australia / SH | Australia & Southern Hemisphere | Web Portal + Email |
-| **Regional (Added 2)** | `rus_nw_asia` | RUS/N.W. Asia | Russia & Northwest Asia | **Web Portal only** *(excluded from automated emails)* |
-| | `china_se_asia` | China/S.E. Asia | China, Mongolia, SE Asia, South China Sea & NW Pacific (Robinson) | **Web Portal only** *(excluded from automated emails)* |
-| **Polar (Added 2)** | `north_pole` | N. Pole | North Polar Stereographic (`50°N–90°N`) | **Web Portal only** *(excluded from automated emails)* |
-| | `south_pole` | S. Pole | South Polar Stereographic (`90°S–50°S`) | **Web Portal only** *(excluded from automated emails)* |
+| **Global** | `global` | Global | Global (`90°S–90°N`, Robinson) | Web Portal + Email GIF |
+| **Regional (Original 6)** | `conus` | CONUS | Continental United States | Web Portal + Email GIF |
+| | `americas` | C/S America | Central & South America | Web Portal + Email GIF |
+| | `europe` | Europe (0°) | Europe & North Atlantic (Prime Meridian) | Web Portal (referenced in email summary) |
+| | `mideast` | Middle East | Middle East & North Africa | Web Portal (referenced in email summary) |
+| | `tropical` | Tropical Belt | Global Tropical Belt | Web Portal + Email GIF |
+| | `sh_aus` | Australia / SH | Australia & Southern Hemisphere | Web Portal (referenced in email summary) |
+| **Regional (Added 2)** | `rus_nw_asia` | RUS/N.W. Asia | Russia & Northwest Asia | **Web Portal only** *(referenced in email summary; excluded from email attachments)* |
+| | `china_se_asia` | China/S.E. Asia | China, Mongolia, SE Asia, South China Sea & NW Pacific (Robinson) | **Web Portal only** *(referenced in email summary; excluded from email attachments)* |
+| **Polar (Added 2)** | `north_pole` | N. Pole | North Polar Stereographic (`50°N–90°N`) | **Web Portal only** *(referenced in email summary; excluded from email attachments)* |
+| | `south_pole` | S. Pole | South Polar Stereographic (`90°S–50°S`) | **Web Portal only** *(referenced in email summary; excluded from email attachments)* |
 
 ---
 
@@ -50,7 +50,8 @@ The operational `v4` pipeline renders **11 map domains** (43 forecast steps per 
   - 43-frame animated GIF loops (`loops/<domain>_v4_loop.gif`).
   - RFC 7946 GeoJSON polylines (`geojson/fronts_global_v4_F<FFF>.geojson`).
 - **Probability Shading Semantics:** Calibrated probability shading reflects the neural network's local boundary-detection confidence (calibrated to 250 km human-analysis agreement at `F000`) within the single deterministic GFS solution—it does **not** represent multi-member NWP ensemble positional uncertainty.
-- **Cloudflare Portal Publishing (`publish_to_cloudflare.py`):** Packs each cycle into compact `FFPK` binary WebP bundles (11 domains), 11 animated GIF loops, a gzipped GeoJSON bundle, and `manifest.json`, uploading them to Cloudflare KV (`frontfinder-portal`, keeping the latest 4 cycles). The Cloudflare Worker (`cloudflare_portal/wrangler.jsonc`) is deployed manually via Wrangler (pushing to GitHub does not trigger automatic deployment).
+- **Cloudflare Portal Publishing (`publish_to_cloudflare.py`):** Packs each cycle into compact `FFPK` binary WebP bundles (11 domains), 11 animated GIF loops, a gzipped GeoJSON bundle, `manifest.json`, and `index/cycles.json` (25 KV writes per cycle), uploading them to Cloudflare KV (`frontfinder-portal`, keeping the latest 4 cycles). The Cloudflare Worker (`cloudflare_portal/wrangler.jsonc`) is deployed manually via Wrangler (pushing to GitHub does not trigger automatic deployment).
+- **Automated Email (`send_forecast_email.py`):** Sends an HTML operational summary referencing all 11 portal domains with the 4 core animated GIF loops (`global`, `conus`, `americas`, `tropical`) attached.
 
 ---
 

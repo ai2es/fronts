@@ -2,9 +2,9 @@
 """
 FrontFinder AI — Cloudflare Remote Forecast Portal Publisher
 ============================================================
-Packs a completed 14-day 9-boundary GFS cycle from `forecasts_global_v3/`
-into compact binary `FFPK` bundles (7 WebP domain frame packs + 7 animated
-GIF loops + 1 gzipped GeoJSON pack + manifest + cycle index = 17 KV writes
+Packs a completed 14-day 9-boundary GFS cycle from `forecasts_global_v4/`
+into compact binary `FFPK` bundles (11 WebP domain frame packs + 11 animated
+GIF loops + 1 gzipped GeoJSON pack + manifest + cycle index = 25 KV writes
 total) and uploads them to the password-protected Cloudflare Worker portal.
 
 Automatically prunes older cycles in Cloudflare KV to keep storage well
