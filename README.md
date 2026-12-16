@@ -18,7 +18,9 @@ fronts.espr.ai), but it takes a different input stack (see v2.0.1 below).
   on labels rebuilt from the raw front XML, which hold them. Inputs, architecture, and output classes are the same as
   v2.0.1.
 - **Front labels from raw XML.** `fronts.data.generate_fronts` turns front XML files into netCDF and a virtual icechunk
-  store. Run it with `pixi run -e data generate-fronts`, or on Slurm with `scripts/sooner_regenerate_fronts.sbatch`.
+  store. To rebuild the labels v2.0.2 trains on, run `scripts/sooner_regenerate_fronts.sbatch` and then
+  `scripts/sooner_register_fronts.sbatch` (both use `configs/regenerate_fronts.yaml`). The `generate-fronts` pixi task
+  uses `configs/generate_fronts.yaml`, which only adds 2025 to the old label store.
 - **Front frequency maps** (`fronts.evaluation.front_frequency`) and a dilation vs. pooling training ablation
   (`configs/sooner_train_ablation_*.yaml`). See `CHANGELOG.md` for the full list.
 

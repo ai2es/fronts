@@ -32,8 +32,9 @@ for v2.0.1 with no change to the inputs. What changed is the training labels: th
   the 2025 files) to netCDF and registers them in an icechunk store as virtual chunks (`virtualizarr`). Each front
   point goes on the nearest grid cell, and points outside the grid are dropped. It skips non-front lines and broken
   XML fragments, keeps the store's time encoding on append, and runs as one Slurm task per
-  year. Configs: `configs/generate_fronts.yaml` and `configs/regenerate_fronts.yaml`. Jobs:
-  `scripts/sooner_regenerate_fronts.sbatch`, then `scripts/sooner_register_fronts.sbatch`.
+  year. `configs/regenerate_fronts.yaml` rebuilds every year into a new store, through
+  `scripts/sooner_regenerate_fronts.sbatch` and then `scripts/sooner_register_fronts.sbatch`.
+  `configs/generate_fronts.yaml` (the `generate-fronts` pixi task) only adds 2025 to the old store.
 - Helper scripts for the front store: `scripts/verify_generate_fronts.py` (maps of one year),
   `scripts/diagnose_fronts_time_encoding.py`, and `scripts/rollback_fronts_time_corruption.py`.
 - **Dilation vs. pooling ablation.** Three training configs (`configs/sooner_train_ablation_*.yaml`) that differ only

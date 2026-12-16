@@ -1,3 +1,5 @@
+# Adds the 2025 MPC/OPC fronts to the OLD label store (restructured_front_data). Its pre-2025 labels lack the fronts
+# at 0-10E. To rebuild every year into the new store that v2.0.2 trains on, use configs/regenerate_fronts.yaml.
 front_conversion_config:
   xml_indir: "/ourdisk/hpc/ai2es/fronts/raw_front_data/xml_tars/2025/xml"
   netcdf_outdir: "/ourdisk/hpc/ai2es/tman/restructured_front_data/netcdf/"
