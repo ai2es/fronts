@@ -207,6 +207,19 @@ class TestNeighborhoodBrierScore:
         )
         assert with_pixel(y_true, y_pred).numpy().mean() > base(y_true, y_pred).numpy().mean()
 
+    def test_zero_tolerance_is_pixelwise_brier(self):
+        """tolerance_km=0 must pool over a 1x1 window, leaving the plain per-pixel Brier score.
+
+        The dilation/pooling ablation (configs/sooner_train_ablation_dil1_pool0.yaml) relies on this to train
+        "without pooling" through the same loss code path.
+        """
+        rng = np.random.default_rng(0)
+        y_true = _with_front_row(_one_hot_background(), row=4)
+        y_pred = rng.dirichlet(np.ones(N_CLASSES), size=(N_BATCH, N_H, N_W)).astype(np.float32)
+        loss_fn = losses.neighborhood_brier_score(latitudes=EQUATOR_LATITUDES, tolerance_km=0.0)
+        expected = np.mean((y_true - y_pred) ** 2, axis=(1, 2, 3))
+        np.testing.assert_allclose(loss_fn(y_true, y_pred).numpy(), expected, rtol=1e-6)
+
     def test_gradient_flows_to_predictions(self):
         y_true = tf.constant(_with_front_row(_one_hot_background(), row=4))
         y_pred = tf.Variable(np.full((N_BATCH, N_H, N_W, N_CLASSES), 1.0 / N_CLASSES, dtype=np.float32))

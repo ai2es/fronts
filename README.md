@@ -7,9 +7,22 @@ The model labels each grid point with one of nine classes: no front, cold front,
 front, dryline, trough, tropical trough, and instability axis. Forming and dissipating fronts are merged into their
 parent type.
 
-The pretrained v2.0.1 weights (`v2.0.1.keras`) are on Hugging Face:
-[aaaTman/FrontFinder](https://huggingface.co/aaaTman/FrontFinder). Use them with this version of the code. `v2.0.0.keras`
-is also published there (it is the model served at fronts.espr.ai), but it takes a different input stack — see below.
+The pretrained v2.0.2 weights (`v2.0.2.keras`) are on Hugging Face:
+[aaaTman/FrontFinder](https://huggingface.co/aaaTman/FrontFinder). Use them with this version of the code. They take the
+same 27 input channels as `v2.0.1.keras`. `v2.0.0.keras` is also published there (it is the model served at
+fronts.espr.ai), but it takes a different input stack (see v2.0.1 below).
+
+## Key updates for v2.0.2
+
+- **Fronts at 0-10°E.** The old USAD front labels had almost no fronts between 0°E and 10°E. `v2.0.2.keras` is trained
+  on labels rebuilt from the raw front XML, which hold them. Inputs, architecture, and output classes are the same as
+  v2.0.1.
+- **Front labels from raw XML.** `fronts.data.generate_fronts` turns front XML files into netCDF and a virtual icechunk
+  store. To rebuild the labels v2.0.2 trains on, run `scripts/sooner_regenerate_fronts.sbatch` and then
+  `scripts/sooner_register_fronts.sbatch` (both use `configs/regenerate_fronts.yaml`). The `generate-fronts` pixi task
+  uses `configs/generate_fronts.yaml`, which only adds 2025 to the old label store.
+- **Front frequency maps** (`fronts.evaluation.front_frequency`) and a dilation vs. pooling training ablation
+  (`configs/sooner_train_ablation_*.yaml`). See `CHANGELOG.md` for the full list.
 
 ## Key updates for v2.0.1
 

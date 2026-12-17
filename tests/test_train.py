@@ -1109,6 +1109,140 @@ class TestTrainConfigLossClassWeights:
         assert callbacks_cfg.early_stopping_patience == 12
 
 
+class TestDilationPoolingAblationConfigs:
+    """The three-way label-dilation vs loss-pooling ablation must change only those two knobs.
+
+    Any other difference (learning rate, variables, seed) would confound the comparison, and a shared run_name
+    would make the three runs overwrite each other's checkpoints and W&B runs.
+    """
+
+    VARIANTS: ClassVar[dict[str, tuple[int, float]]] = {
+        "configs/sooner_train_ablation_dil1_pool25.yaml": (1, 25.0),
+        "configs/sooner_train_ablation_dil1_pool0.yaml": (1, 0.0),
+        "configs/sooner_train_ablation_dil0_pool25.yaml": (0, 25.0),
+    }
+
+    @staticmethod
+    def _raw(path: str) -> dict:
+        import yaml
+
+        with open(path) as f:
+            return yaml.safe_load(f)
+
+    @pytest.mark.parametrize(("path", "dilation", "tolerance_km"), [(p, d, t) for p, (d, t) in VARIANTS.items()])
+    def test_variant_sets_its_dilation_and_tolerance(self, path: str, dilation: int, tolerance_km: float) -> None:
+        from fronts import utils
+        from fronts.data.datasets import DatasetConfig
+
+        yaml_data = utils.load_yaml(path)
+        data_cfg = utils.parse_config_section(yaml_data, DatasetConfig, "data_config")
+        assert data_cfg.front_dilation == dilation
+        assert yaml_data["train_config"]["loss_name"] == "neighborhood_brier_score"
+        assert yaml_data["train_config"]["nbs_tolerance_km"] == tolerance_km
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_variant_train_config_parses(self, path: str) -> None:
+        train_mod = pytest.importorskip("fronts.train")
+        from fronts import utils
+
+        train_cfg = utils.parse_config_section(utils.load_yaml(path), train_mod.TrainConfig, "train_config")
+        assert train_cfg.nbs_tolerance_km == self.VARIANTS[path][1]
+
+    def test_variants_differ_only_in_the_ablated_fields(self) -> None:
+        stripped = []
+        for path in self.VARIANTS:
+            raw = self._raw(path)
+            del raw["run_name"]
+            del raw["data_config"]["front_dilation"]
+            del raw["train_config"]["nbs_tolerance_km"]
+            stripped.append(raw)
+        assert all(s == stripped[0] for s in stripped[1:])
+
+    def test_run_names_are_unique(self) -> None:
+        names = [self._raw(path)["run_name"] for path in self.VARIANTS]
+        assert len(set(names)) == len(names)
+
+    REGENERATED_STORE: ClassVar[str] = "/ourdisk/hpc/ai2es/tman/regenerated_front_data/icechunk"
+    REGENERATED_NETCDF: ClassVar[str] = "/ourdisk/hpc/ai2es/tman/regenerated_front_data/netcdf/"
+
+    @pytest.mark.parametrize("path", [*VARIANTS, "configs/sooner_eval_regenerated.yaml"])
+    def test_reads_the_regenerated_labels(self, path: str) -> None:
+        """The old restructured_front_data labels have almost no fronts at 0-10E (see fix/regenerate-fronts)."""
+        targets = self._raw(path)["data_config"]["targets_icechunk_config"]
+        assert targets["store_path"] == self.REGENERATED_STORE
+        assert targets["virtual_chunk_local_path"] == self.REGENERATED_NETCDF
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_run_name_marks_the_regenerated_labels(self, path: str) -> None:
+        """New names keep these runs apart from any trained on the broken labels, in W&B and on disk."""
+        assert self._raw(path)["run_name"].startswith("ablation_regen_")
+
+    BENCHMARK_RUN: ClassVar[str] = "nbs_square_dilation_trof_tt_no_inst_no_dewpoint"
+    # The benchmark's inputs, from its W&B config: no 2m dewpoint.
+    BENCHMARK_VARIABLES: ClassVar[list[str]] = [
+        "equivalent_potential_temperature",
+        "u_component_of_wind",
+        "v_component_of_wind",
+        "specific_humidity",
+        "10m_u_component_of_wind",
+        "10m_v_component_of_wind",
+        "geopotential_at_surface",
+    ]
+
+    @pytest.mark.parametrize("path", [*VARIANTS, "configs/sooner_eval_regenerated.yaml"])
+    def test_inputs_match_the_benchmark(self, path: str) -> None:
+        """The first ablation copied sooner_train.yaml, which still lists dewpoint, so it missed the benchmark."""
+        assert self._raw(path)["data_config"]["variables"] == self.BENCHMARK_VARIABLES
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_run_name_is_new_and_matches_the_sbatch(self, path: str) -> None:
+        """New names keep these runs apart from the dewpoint runs, and the sbatch must find their checkpoints."""
+        variant = path.removeprefix("configs/sooner_train_ablation_").removesuffix(".yaml")
+        assert self._raw(path)["run_name"] == f"ablation_regen_nodew_{variant}"
+        with open("scripts/sooner_train_dilation_pooling_ablation.sbatch") as f:
+            assert "RUN_NAME=ablation_regen_nodew_${VARIANT}\n" in f.read()
+
+    def test_regenerated_eval_defaults_to_the_benchmark(self) -> None:
+        assert self._raw("configs/sooner_eval_regenerated.yaml")["run_name"] == self.BENCHMARK_RUN
+
+    def test_benchmark_eval_keeps_its_old_label_stats(self) -> None:
+        """Scoring the benchmark on the new labels must not overwrite its stats on the old labels."""
+        with open("scripts/sooner_eval_benchmark_regenerated.sbatch") as f:
+            script = f.read()
+        assert f"STATS_DIR=/ourdisk/hpc/ai2es/tman/models/stats/{self.BENCHMARK_RUN}_regen/\n" in script
+        assert '--outdir "$STATS_DIR"' in script
+
+    def test_regenerated_eval_scores_against_dilation_1(self) -> None:
+        assert self._raw("configs/sooner_eval_regenerated.yaml")["eval_config"]["front_dilation"] == 1
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_variant_stops_early(self, path: str) -> None:
+        """LR-decay mode has no stop condition without early_stopping_patience.
+
+        Without it each run trains until the Slurm walltime kills it, and the eval steps in the same job never run.
+        """
+        callbacks = self._raw(path)["callbacks_config"]
+        assert callbacks["early_stopping_patience"] > callbacks["patience"]
+
+    @pytest.mark.parametrize("path", list(VARIANTS))
+    def test_variant_logs_to_the_extreme_earth_entity(self, path: str) -> None:
+        """The benchmark run lives under extreme-earth/fronts, so the ablation must log there to compare against it."""
+        train_mod = pytest.importorskip("fronts.train")
+        from fronts import utils
+
+        wandb_cfg = utils.parse_config_section(utils.load_yaml(path), train_mod.WandBConfig, "wandb_config")
+        assert (wandb_cfg.entity, wandb_cfg.project_name) == ("extreme-earth", "fronts")
+
+    def test_sbatch_splits_the_batch_over_4_gpus(self) -> None:
+        """batch_size is the global batch, which MirroredStrategy splits across every visible GPU.
+
+        On 1 GPU, a batch of 32 ran out of memory (one 32x64x320x960 float32 activation alone is 2.5 GB).
+        """
+        with open("scripts/sooner_train_dilation_pooling_ablation.sbatch") as f:
+            assert "#SBATCH --gres=gpu:4\n" in f.read()
+        assert {self._raw(path)["data_config"]["batch_size"] for path in self.VARIANTS} == {32}
+
+
 class TestEveryConfigAgreesOnTheClassCount:
     """Every shipped config must describe the same number of classes the label mapping produces.
 
@@ -1837,3 +1971,36 @@ class TestBuildWandbConfig:
 
         assert isinstance(result["data_config"]["inputs_icechunk_config"], dict)
         assert result["data_config"]["inputs_icechunk_config"]["store_path"] == "unused"
+
+
+@pytest.mark.skipif(not _TF_AVAILABLE, reason="tensorflow not installed")
+class TestRunWandbInit:
+    def test_passes_the_entity_to_wandb_init(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Without an entity, W&B logs to the user's default account instead of the team project."""
+        import fronts.train as train_mod
+
+        calls: list[dict] = []
+
+        class StopAfterInitError(Exception):
+            pass
+
+        def fake_init(**kwargs: object) -> None:
+            calls.append(kwargs)
+            raise StopAfterInitError
+
+        monkeypatch.setattr(train_mod.wandb, "init", fake_init)
+        with pytest.raises(StopAfterInitError):
+            train_mod._run(
+                None,
+                None,
+                None,
+                epochs=1,
+                monitor="val_loss",
+                patience=1,
+                shuffle=False,
+                wandb_project="fronts",
+                wandb_entity="extreme-earth",
+                run_name="r",
+            )
+        assert calls[0]["entity"] == "extreme-earth"
+        assert calls[0]["project"] == "fronts"

@@ -486,6 +486,25 @@ def plot_test_prediction(
     return fig
 
 
+def reliability_from_counts(tp: np.ndarray, fp: np.ndarray) -> np.ndarray:
+    """Observed frequency of fronts in each probability bin, from counts at ascending thresholds.
+
+    Uses the same formula as ``evaluate.compute_derived_stats``: the hits and false alarms that fall between two
+    thresholds are the drops in TP and FP from one threshold to the next.
+
+    Args:
+        tp: True positive counts at each threshold, shape (T,).
+        fp: False positive counts at each threshold, shape (T,).
+
+    Returns:
+        Observed relative frequency for each bin between neighbouring thresholds, shape (T - 1,). Bins with no
+        forecasts are NaN, so a plotted line stops where the model never forecasts.
+    """
+    hits = -np.diff(tp)
+    forecasts = hits - np.diff(fp)
+    return np.divide(hits, forecasts, out=np.full(hits.shape, np.nan), where=forecasts > 0)
+
+
 def plot_performance_diagram_lite(
     front_type: str,
     thresholds: np.ndarray,
@@ -495,12 +514,14 @@ def plot_performance_diagram_lite(
     fn: np.ndarray,
     title: str = "",
 ) -> matplotlib.figure.Figure:
-    """Build a lightweight 1-panel CSI/POD-vs-SR diagram with a CSI/HSS/POD/FAR table.
+    """Build a lightweight CSI diagram and reliability diagram with a CSI/HSS/POD/FAR table.
 
     A cheaper alternative to ``plot_performance_diagrams`` for use inside a training
-    callback: no spatial CSI map, no reliability diagram, and the caller supplies
-    already-accumulated (single-neighborhood) TP/FP/TN/FN counts rather than the full
-    multi-neighborhood spatial sweep computed by ``evaluation/compute_stats.py``.
+    callback: no spatial CSI map, and the caller supplies already-accumulated
+    (single-neighborhood) TP/FP/TN/FN counts rather than the full multi-neighborhood
+    spatial sweep computed by ``evaluation/compute_stats.py``. The reliability panel
+    matches panel b of the 4-panel figure. With exact-pixel counts its curve is the
+    4-panel's "0 km (pointwise)" line.
 
     Args:
         front_type: Front type key, used only for the title.
@@ -532,7 +553,7 @@ def plot_performance_diagram_lite(
 
     max_idx = int(np.nanargmax(csi))
 
-    fig, ax = plt.subplots(1, 1, figsize=(7, 6))
+    fig, (ax, ax_rel) = plt.subplots(1, 2, figsize=(14, 6))
     cs = ax.contour(sr_matrix, pod_matrix, fb_matrix, fb_levels, colors="black", linewidths=0.5, linestyles="--")
     ax.clabel(cs, fb_levels, fontsize=8)
     csi_contour = ax.contourf(sr_matrix, pod_matrix, csi_matrix, csi_levels, cmap="Blues")
@@ -545,10 +566,29 @@ def plot_performance_diagram_lite(
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.grid(color="black", alpha=0.1)
+    ax.set_title(r"$\bf{a)}$ $\bf{CSI}$ $\bf{diagram}$")
+
+    # Same layout as panel b of plot_performance_diagrams: bars give the share of grid points forecast at or above
+    # the next threshold, and the line gives the observed frequency in each bin, drawn at the bin's lower edge.
+    ax_bar = ax_rel.twinx()
+    ax_bar.set_ylabel("Percentage of Grid Points with Forecasts [bars]")
+    ax_bar.yaxis.set_major_locator(plt.LinearLocator(11))
+    forecast_pct = 100 * (tp + fp) / (tp + fp + tn + fn)[0]
+    ax_bar.bar(thresholds[:-1], forecast_pct[1:], color="blue", width=0.4 * np.diff(thresholds).min(), alpha=0.25)
+    ax_rel.plot([0, 1], [0, 1], color="black", linestyle="--", linewidth=0.5, label="Perfect Reliability")
+    reliability = reliability_from_counts(tp, fp)
+    ax_rel.plot(thresholds[:-1], reliability, color="black", linewidth=1.5, label="0 km (pointwise)")
+    ax_rel.legend(loc="lower right", fontsize=8, framealpha=0.7)
+    ax_rel.set_xlabel("Forecast Probability (uncalibrated)")
+    ax_rel.set_ylabel("Observed Relative Frequency [lines]")
+    ax_rel.set_xlim(0, 1)
+    ax_rel.set_ylim(0, 1)
+    ax_rel.grid(color="black", alpha=0.1)
+    ax_rel.set_title(r"$\bf{b)}$ $\bf{Reliability}$ $\bf{diagram}$")
 
     far = 1 - sr[max_idx]
     table_text = [[f"{csi[max_idx]:.3f}", f"{hss[max_idx]:.3f}", f"{pod[max_idx] * 100:.1f}", f"{far * 100:.1f}"]]
-    table_ax = fig.add_axes((0.15, -0.05, 0.7, 0.1))
+    table_ax = fig.add_axes((0.1, -0.1, 0.35, 0.1))
     table_ax.axis("off")
     table_ax.table(
         cellText=table_text,
